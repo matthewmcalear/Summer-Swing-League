@@ -37,6 +37,16 @@ Simulation shares report who has the highest total model score in those simulate
 - The linked Google Sheet was not accessible during this update. No live sync is performed.
 - New drafts use storage key `wsl-draft-2026-v2`. Older `wsl-draft-v18`, `wsl-draft-v17`, and `wsl-draft-v16` entries are preserved and checked newest first. Compatible histories can migrate; histories violating the captain rules remain available for download instead of being silently accepted.
 
+## Season analysis page
+
+Live app: https://sslgolf.com/westmount-analysis.html (also `/westmount-analysis`)
+
+`public/westmount-analysis.html` loads `data.js`, `locked-draft-2026.js`, `draft-engine.js`, then `analysis-core.js` (pure join, ranking and 2027 model, tested) and `analysis.js` (drawing). It fetches https://westmounthockey.com/api/hockey in the browser on every visit; that API allows requests from `https://sslgolf.com`. The last good response is kept in the browser and shown if the league site is down. For a local preview, save the API response into `public/` and open `westmount-analysis.html?src=/api.json` (only same-origin paths are accepted).
+
+Draft names are matched to league names by exact name, then last name plus a compatible first name (nicknames such as Chris/Christopher). The few that need help are in `ALIASES` in `analysis-core.js`; add to it if a new spelling appears. The page lists any unmatched pick under “How this page works”.
+
+“vs slot” is a skater's draft order among skaters minus his points-per-game rank (5+ games). The 2027 board shrinks this season's rate toward last season and the five-year rate by the equivalent of 10 games, compares within position, and lightly docks missed games. It downloads as CSV or JSON for next year's `data.js`.
+
 ## Verification
 
 ```sh
