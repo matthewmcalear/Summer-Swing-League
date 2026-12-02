@@ -37,11 +37,11 @@ Simulation shares report who has the highest total model score in those simulate
 - The linked Google Sheet was not accessible during this update. No live sync is performed.
 - New drafts use storage key `wsl-draft-2026-v2`. Older `wsl-draft-v18`, `wsl-draft-v17`, and `wsl-draft-v16` entries are preserved and checked newest first. Compatible histories can migrate; histories violating the captain rules remain available for download instead of being silently accepted.
 
-## Season analysis page
+## Season analysis tab
 
-Live app: https://sslgolf.com/westmount-analysis.html (also `/westmount-analysis`)
+Live app: https://sslgolf.com/westmount-draft.html#season (`/westmount-analysis` and `/westmount-analysis.html` forward there)
 
-`public/westmount-analysis.html` loads `data.js`, `locked-draft-2026.js`, `draft-engine.js`, then `analysis-core.js` (pure join, ranking and 2027 model, tested) and `analysis.js` (drawing). It fetches https://westmounthockey.com/api/hockey in the browser on every visit; that API allows requests from `https://sslgolf.com`. The last good response is kept in the browser and shown if the league site is down. For a local preview, save the API response into `public/` and open `westmount-analysis.html?src=/api.json` (only same-origin paths are accepted).
+The **Season analysis** tab in `public/westmount-draft.html` uses `analysis-core.js` (pure join, ranking and 2027 model, tested) and `analysis.js` (drawing; all element ids start with `sa-`), styled by `analysis.css` on top of `styles.css`. On first opening the tab it fetches https://westmounthockey.com/api/hockey in the browser; that API allows requests from `https://sslgolf.com`. The last good response is kept in the browser and shown if the league site is down. For a local preview, save the API response into `public/` and open `westmount-draft.html?src=/api.json#season` (only same-origin paths are accepted). Draft setup, guides and the pick bar are hidden while the tab is open.
 
 Draft names are matched to league names by exact name, then last name plus a compatible first name (nicknames such as Chris/Christopher). The few that need help are in `ALIASES` in `analysis-core.js`; add to it if a new spelling appears. The page lists any unmatched pick under “How this page works”.
 

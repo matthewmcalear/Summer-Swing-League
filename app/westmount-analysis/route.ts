@@ -1,6 +1,4 @@
-import { NextResponse } from "next/server";
-
-export function GET(request: Request) {
-  const url = new URL("/westmount-analysis.html", request.url);
-  return NextResponse.redirect(url, 302);
+// Relative Location: behind Heroku's router request.url carries an internal host.
+export function GET() {
+  return new Response(null, { status: 302, headers: { Location: "/westmount-draft.html#season" } });
 }

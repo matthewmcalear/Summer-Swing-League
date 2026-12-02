@@ -2,94 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#0b1622">
-  <title>Westmount Season Analysis · 2026–2027</title>
-  <link rel="stylesheet" href="/westmount-draft/analysis.css?v=1">
-  <script defer src="/westmount-draft/data.js?v=d33f557ab6d0"></script>
-  <script defer src="/westmount-draft/locked-draft-2026.js?v=1"></script>
-  <script defer src="/westmount-draft/draft-engine.js?v=3488cea8dbac"></script>
-  <script defer src="/westmount-draft/analysis-core.js?v=1"></script>
-  <script defer src="/westmount-draft/analysis.js?v=1"></script>
+  <title>Westmount Season Analysis</title>
+  <meta http-equiv="refresh" content="0; url=/westmount-draft.html#season">
+  <script>location.replace('/westmount-draft.html' + location.search + '#season');</script>
 </head>
-<body>
-  <header class="wa-header">
-    <div class="wa-header-inner">
-      <a class="wa-brand" href="/westmount-draft.html"><span class="wa-mark">W</span><span>WESTMOUNT<small>Season analysis · 2026–2027</small></span></a>
-      <a class="wa-back" href="/westmount-draft.html">← Draft room</a>
-    </div>
-    <nav class="wa-nav" aria-label="Sections">
-      <a href="#standings">Standings</a><a href="#draft-vs-season">Draft vs season</a><a href="#teams">Team report cards</a><a href="#players">Players</a><a href="#board-2027">2027 board</a>
-    </nav>
-  </header>
-
-  <main class="wa-main">
-    <section class="wa-hero">
-      <div>
-        <p class="wa-eyebrow"><span class="wa-live"></span>Live from westmounthockey.com</p>
-        <h1>How the 2026 draft is <em>actually</em> playing out.</h1>
-        <p class="wa-lede">Every pick from September 17, matched to this season’s scoresheets: who’s outplaying their slot, who isn’t, and who to target in 2027.</p>
-      </div>
-      <div class="wa-status" id="status" aria-live="polite"><span class="wa-chip">Loading league data…</span></div>
-    </section>
-
-    <div id="error" class="wa-error" hidden></div>
-
-    <section class="wa-kpis" id="kpis" aria-label="Headlines"></section>
-
-    <section id="standings" class="wa-section">
-      <div class="wa-section-head"><div><p class="wa-eyebrow">The table</p><h2>Standings & draft grades</h2></div><p class="wa-note">Grade = how far each team’s picks are scoring above (+) or below (–) where they were taken, on average.</p></div>
-      <div id="standings-body" class="wa-standings"></div>
-    </section>
-
-    <section id="draft-vs-season" class="wa-section">
-      <div class="wa-section-head"><div><p class="wa-eyebrow">Draft slot vs production</p><h2>Points per game by overall pick</h2></div><div class="wa-legend" id="legend"></div></div>
-      <div class="wa-panel wa-chart-panel"><div id="scatter" class="wa-scatter"></div><p class="wa-note">Skaters with at least 5 games. Dot size = games played. A ring means he’s playing for a different team than the one that drafted him. The white line is each round’s average.</p></div>
-      <h3 class="wa-sub">Average points per game by round</h3>
-      <div id="rounds" class="wa-rounds"></div>
-      <div class="wa-two">
-        <div><h3 class="wa-sub good">Steals <span>scoring far above their slot</span></h3><div id="steals" class="wa-cardlist"></div></div>
-        <div><h3 class="wa-sub bad">Misses <span>scoring far below their slot</span></h3><div id="busts" class="wa-cardlist"></div></div>
-      </div>
-      <h3 class="wa-sub">Playing somewhere else <span>drafted by one team, dressing for another</span></h3>
-      <div id="moves" class="wa-moves"></div>
-    </section>
-
-    <section id="teams" class="wa-section">
-      <div class="wa-section-head"><div><p class="wa-eyebrow">Report cards</p><h2>Every team’s 14 picks</h2></div><p class="wa-note">Bars are each pick’s points per game in draft order. Green = above his slot, red = below, grey = goalie or under 5 games.</p></div>
-      <div id="team-cards" class="wa-team-grid"></div>
-    </section>
-
-    <section id="players" class="wa-section">
-      <div class="wa-section-head"><div><p class="wa-eyebrow">All drafted players</p><h2>Player tracker</h2></div>
-        <div class="wa-controls">
-          <input id="search" type="search" placeholder="Search a player…" aria-label="Search players">
-          <select id="team-filter" aria-label="Team"><option value="">All teams</option></select>
-          <select id="pos-filter" aria-label="Position"><option value="">All positions</option><option value="F">Forwards</option><option value="D">Defence</option><option value="G">Goalies</option></select>
-        </div>
-      </div>
-      <div class="wa-panel wa-table-wrap"><table class="wa-table" id="player-table"></table></div>
-    </section>
-
-    <section id="board-2027" class="wa-section">
-      <div class="wa-section-head"><div><p class="wa-eyebrow">Looking ahead</p><h2>2027 draft board</h2></div>
-        <div class="wa-controls">
-          <label class="wa-toggle"><input type="checkbox" id="hl-yeti" checked> Highlight Yeti</label>
-          <button id="dl-csv" class="wa-btn">Download CSV</button>
-          <button id="dl-json" class="wa-btn ghost">Download JSON</button>
-        </div>
-      </div>
-      <p class="wa-note wa-board-note">Ranks this season’s production, steadied by last season and the five-year rate for players with few games, and compared within position. Arrows compare the projected 2027 round with the round he went in 2026.</p>
-      <div id="goalie-board" class="wa-goalies"></div>
-      <div id="board" class="wa-board"></div>
-    </section>
-
-    <details class="wa-panel wa-method">
-      <summary>How this page works</summary>
-      <div id="method"></div>
-    </details>
-    <footer class="wa-foot">Stats: <a href="https://westmounthockey.com" target="_blank" rel="noopener">westmounthockey.com</a> (confirmed scoresheet credits, provisional). Draft: locked 2026 draft room results.</footer>
-  </main>
-  <div id="tooltip" class="wa-tip" role="tooltip" hidden></div>
-</body>
+<body><p>The season analysis is now a tab in the <a href="/westmount-draft.html#season">Westmount draft room</a>.</p></body>
 </html>

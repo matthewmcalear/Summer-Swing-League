@@ -1,26 +1,28 @@
-/* Westmount season analysis page: fetches live league stats and draws everything. */
+/* Season analysis tab of the Westmount draft room: fetches live league stats and draws everything. */
 (function () {
   'use strict';
   const A = window.WestmountAnalysis;
   const API = 'https://westmounthockey.com/api/hockey';
   const CACHE_KEY = 'westmount-analysis-last-v1';
-  const $ = id => document.getElementById(id);
+  const $ = id => document.getElementById('sa-' + id);
+  if (!$('standings')) return;
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const fmt = (v, d = 2) => (v == null || Number.isNaN(v) ? '—' : Number(v).toFixed(d));
   const sign = v => (v > 0 ? '+' + v : String(v));
   const color = team => A.TEAM_COLORS[team] || '#94a3b8';
-  const darkLogo = url => (url || '').replace('_light.svg', '_dark.svg');
+  const logoUrl = url => url || '';
   const grade = s => (s == null ? '–' : s >= 10 ? 'A' : s >= 4 ? 'B' : s >= -2 ? 'C' : s >= -8 ? 'D' : 'F');
   const tip = $('tooltip');
-  let R = null, logos = {}, focusTeam = null;
+  let R = null, logos = {}, focusTeam = null, started = false;
   const tableState = { key: 'pick', dir: 1 };
 
   // Heat scale for points per game: deep blue → cyan → green → gold → hot pink.
-  const heat = d3ish([0.2, 0.55, 0.9, 1.3, 1.9], ['#475569', '#22d3ee', '#34d399', '#f6c453', '#f43f5e']);
+  const heat = d3ish([0.2, 2], ['#e4eef4', '#1f5f86']);
+  const heatInk = v => (v != null && v > 1.05 ? '#fff' : '#203747');
   function d3ish(domain, range) {
     const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
     return v => {
-      if (v == null) return '#334155';
+      if (v == null) return '#eef1f2';
       const x = Math.max(domain[0], Math.min(domain[domain.length - 1], v));
       let i = 0; while (i < domain.length - 2 && x > domain[i + 1]) i++;
       const t = (x - domain[i]) / (domain[i + 1] - domain[i]), a = hex(range[i]), b = hex(range[i + 1]);
@@ -64,7 +66,7 @@
       const got = await load();
       const captains = (window.DraftEngine && window.DraftEngine.CAPTAIN_IDS) || undefined;
       R = A.analyse(got.data, PLAYERS, LOCKED_DRAFT_2026, captains);
-      for (const t of got.data.teams) logos[t.name] = darkLogo(t.logo);
+      for (const t of got.data.teams) logos[t.name] = logoUrl(t.logo);
       renderStatus(got);
       renderAll();
     } catch (err) {
@@ -80,7 +82,7 @@
     $('status').innerHTML = `<span class="wa-chip">Stats through <b>${esc(thru)}</b></span>` +
       `<span class="wa-chip"><b>${esc(R.games ?? '—')}</b> scoresheets</span>` +
       `<span class="wa-chip">${got.live ? 'Loaded' : 'Offline copy from'} <b>${esc(when)}</b></span>` +
-      `<button class="wa-btn" id="refresh">↻ Refresh</button>`;
+      `<button class="secondary wa-btn" id="sa-refresh">↻ Refresh</button>`;
     $('refresh').onclick = () => { $('status').innerHTML = '<span class="wa-chip">Refreshing…</span>'; start(); };
     if (!got.live) { $('error').hidden = false; $('error').textContent = 'Showing the last copy saved on this device; the league site did not answer.'; }
     else $('error').hidden = true;
@@ -101,7 +103,7 @@
     const k = (c, label, big, line, sub) => `<div class="wa-kpi" style="--c:${c}"><small>${label}</small><strong>${big}</strong><span>${line}</span><em>${sub}</em></div>`;
     $('kpis').innerHTML =
       k(color(top.team), 'Points leader', esc(top.pts), esc(top.name), `${esc(top.team)} · pick ${top.pick} · ${fmt(top.ppg)} P/GP`) +
-      k('#34d399', 'Biggest steal', sign(steal.vsSlot), esc(steal.name), `Pick ${steal.pick} · #${steal.ppgRank} in P/GP`) +
+      k(color(steal.team), 'Biggest steal', sign(steal.vsSlot), esc(steal.name), `Pick ${steal.pick} · #${steal.ppgRank} in P/GP`) +
       k(color(g.team), 'Stingiest goalie', fmt(g.gaa), esc(g.name), `${esc(g.team)} · ${g.w}-${g.l}-${g.t} · goals against per game`) +
       k(best.color, 'Best draft so far', esc(grade(best.draftScore)), esc(best.name), `${sign(best.draftScore)} spots above slot per pick`);
   }
@@ -129,30 +131,32 @@
   }
 
   function renderScatter() {
-    const box = $('scatter'), W = Math.max(320, box.clientWidth), H = Math.round(Math.min(460, Math.max(300, W * 0.42)));
+    const box = $('scatter');
+    if (!box.clientWidth) return;
+    const W = Math.max(320, box.clientWidth), H = Math.round(Math.min(460, Math.max(300, W * 0.42)));
     const m = { l: 44, r: 14, t: 14, b: 38 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
     const pts = R.qualified;
     const maxPick = Math.max(...R.rows.map(r => r.pick)), maxY = Math.max(2.4, ...pts.map(r => r.ppg)) * 1.05;
     const x = p => m.l + (p / (maxPick + 1)) * iw, y = v => m.t + ih - (v / maxY) * ih;
     let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Points per game by draft pick">`;
-    s += '<defs><linearGradient id="bgfade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22d3ee" stop-opacity=".07"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></linearGradient></defs>';
+    s += '';
     for (let rd = 1; rd <= 14; rd++) {
       const x0 = x((rd - 1) * 6 + 0.5), x1 = x(rd * 6 + 0.5);
-      if (rd % 2) s += `<rect x="${x0}" y="${m.t}" width="${x1 - x0}" height="${ih}" fill="#ffffff" opacity=".025"/>`;
-      s += `<text x="${(x0 + x1) / 2}" y="${H - 20}" fill="#8ea6ba" font-size="10" text-anchor="middle">R${rd}</text>`;
+      if (rd % 2) s += `<rect x="${x0}" y="${m.t}" width="${x1 - x0}" height="${ih}" fill="#203747" opacity=".03"/>`;
+      s += `<text x="${(x0 + x1) / 2}" y="${H - 20}" fill="#66737d" font-size="10" text-anchor="middle">R${rd}</text>`;
     }
-    for (let v = 0; v <= maxY; v += 0.5) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="#ffffff" stroke-opacity="${v ? .07 : .2}"/><text x="${m.l - 8}" y="${y(v) + 3}" fill="#8ea6ba" font-size="10" text-anchor="end">${v.toFixed(1)}</text>`;
-    s += `<text x="${m.l + iw / 2}" y="${H - 4}" fill="#8ea6ba" font-size="10.5" text-anchor="middle">Overall pick →</text>`;
-    s += `<text transform="translate(11 ${m.t + ih / 2}) rotate(-90)" fill="#8ea6ba" font-size="10.5" text-anchor="middle">Points per game</text>`;
+    for (let v = 0; v <= maxY; v += 0.5) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="#203747" stroke-opacity="${v ? .08 : .25}"/><text x="${m.l - 8}" y="${y(v) + 3}" fill="#66737d" font-size="10" text-anchor="end">${v.toFixed(1)}</text>`;
+    s += `<text x="${m.l + iw / 2}" y="${H - 4}" fill="#66737d" font-size="10.5" text-anchor="middle">Overall pick →</text>`;
+    s += `<text transform="translate(11 ${m.t + ih / 2}) rotate(-90)" fill="#66737d" font-size="10.5" text-anchor="middle">Points per game</text>`;
     const line = R.rounds.filter(r => r.avgPpg != null).map(r => `${x((r.round - 1) * 6 + 0.5)},${y(r.avgPpg)} ${x(r.round * 6 + 0.5)},${y(r.avgPpg)}`).join(' ');
-    s += `<polyline points="${line}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2" stroke-dasharray="1 0"/>`;
+    s += `<polyline points="${line}" fill="none" stroke="#152e42" stroke-opacity=".55" stroke-width="2"/>`;
     const maxGp = Math.max(...pts.map(r => r.gp));
     pts.slice().sort((a, b) => b.gp - a.gp).forEach(r => {
       const rad = 4 + (r.gp / maxGp) * 5, c = color(r.team), on = focusTeam && (r.team === focusTeam || r.drafted === focusTeam);
       s += `<circle class="dot${on ? ' on' : ''}" data-i="${R.rows.indexOf(r)}" cx="${x(r.pick)}" cy="${y(r.ppg)}" r="${rad}" fill="${r.moved ? 'none' : c}" stroke="${c}" stroke-width="${r.moved ? 2.5 : 1}" fill-opacity=".85"/>`;
     });
     pts.filter(r => r.ppgRank === 1 || r.vsSlot >= 45 || (r.pick <= 12 && r.vsSlot <= -30)).forEach(r => {
-      s += `<text x="${x(r.pick) + 9}" y="${y(r.ppg) + 3}" fill="#e8f0f6" font-size="10.5" font-weight="600" pointer-events="none">${esc(r.name.split(' ').slice(-1)[0])}</text>`;
+      s += `<text x="${x(r.pick) + 9}" y="${y(r.ppg) + 3}" fill="#203747" font-size="10.5" font-weight="600" pointer-events="none">${esc(r.name.split(' ').slice(-1)[0])}</text>`;
     });
     box.innerHTML = s + '</svg>';
     box.classList.toggle('focus', !!focusTeam);
@@ -164,7 +168,7 @@
   }
 
   function renderRounds() {
-    $('rounds').innerHTML = R.rounds.map(r => `<div class="wa-round" style="background:${heat(r.avgPpg)}" title="${r.n} skaters"><small>R${r.round}</small><b>${fmt(r.avgPpg)}</b></div>`).join('');
+    $('rounds').innerHTML = R.rounds.map(r => `<div class="wa-round" style="background:${heat(r.avgPpg)};color:${heatInk(r.avgPpg)}" title="${r.n} skaters"><small>R${r.round}</small><b>${fmt(r.avgPpg)}</b></div>`).join('');
   }
 
   function pcard(r) {
@@ -233,7 +237,7 @@
     ['g', 'G', r => (r.goalie ? -1 : r.g), r => (r.goalie ? '' : r.g), 'num'],
     ['a', 'A', r => (r.goalie ? -1 : r.a), r => (r.goalie ? '' : r.a), 'num'],
     ['pts', 'Pts', r => (r.goalie ? -1 : r.pts), r => (r.goalie ? '' : `<b>${r.pts}</b>`), 'num'],
-    ['ppg', 'P/GP', r => (r.goalie ? -1 : r.ppg ?? -1), r => (r.goalie ? `<span class="wa-tag">${fmt(r.gaa)} GAA</span>` : `<span class="wa-heat" style="background:${heat(r.ppg)}">${fmt(r.ppg)}</span>`), 'num'],
+    ['ppg', 'P/GP', r => (r.goalie ? -1 : r.ppg ?? -1), r => (r.goalie ? `<span class="wa-tag">${fmt(r.gaa)} GAA</span>` : `<span class="wa-heat" style="background:${heat(r.ppg)};color:${heatInk(r.ppg)}">${fmt(r.ppg)}</span>`), 'num'],
     ['vsSlot', 'vs slot', r => r.vsSlot ?? -999, r => divBar(r.vsSlot)],
     ['spark', 'Last 12 games', r => r.spark.reduce((s, x) => s + x.pts, 0), r => (r.goalie ? '' : spark(r))],
     ['ly', 'Last yr P/GP', r => r.lyPpg ?? -1, r => (r.goalie ? '—' : fmt(r.lyPpg)), 'num'],
@@ -241,7 +245,7 @@
   ];
   function divBar(v) {
     if (v == null) return '<span class="wa-tag">—</span>';
-    const w = Math.min(50, Math.abs(v) / 60 * 50), c = v >= 0 ? '#34d399' : '#f87171';
+    const w = Math.min(50, Math.abs(v) / 60 * 50), c = v >= 0 ? '#3f8a63' : '#b45454';
     return `<div class="wa-divwrap"><div class="wa-div"><i style="${v >= 0 ? 'left:50%' : 'right:50%'};width:${w}%;background:${c}"></i></div><b style="color:${c}">${sign(v)}</b></div>`;
   }
   function spark(r) {
@@ -249,7 +253,7 @@
     const w = 96, h = 22, bw = w / 12;
     return `<svg class="wa-spark" width="${w}" height="${h}">${r.spark.map((g, i) => {
       const bh = Math.max(2, Math.min(5, g.pts) / 5 * h);
-      return `<rect x="${i * bw + 1}" y="${h - bh}" width="${bw - 2}" height="${bh}" rx="1.5" fill="${g.pts ? color(r.team) : '#3a5168'}"><title>${esc(g.date)}: ${g.pts} pts</title></rect>`;
+      return `<rect x="${i * bw + 1}" y="${h - bh}" width="${bw - 2}" height="${bh}" rx="1.5" fill="${g.pts ? color(r.team) : '#d5dde1'}"><title>${esc(g.date)}: ${g.pts} pts</title></rect>`;
     }).join('')}</svg>`;
   }
   function renderTable() {
@@ -270,12 +274,12 @@
     const hl = $('hl-yeti').checked;
     $('goalie-board').innerHTML = R.board.goalies.slice(0, 6).map((g, i) => `<div class="wa-gcard" style="--c:${color(g.team)}" data-i="${R.rows.indexOf(g)}"><small>Goalie #${i + 1}</small><b>${fmt(g.gaa)}</b><span>${esc(g.name)}</span><em>${esc(g.team)} · ${g.w}-${g.l}-${g.t} · went pick ${g.pick ?? '—'}</em></div>`).join('');
     bindTips($('goalie-board'));
-    const tiers = [['Elite', '#f43f5e'], ['First line', '#f6c453'], ['Core', '#34d399'], ['Depth', '#22d3ee'], ['Late', '#8ea6ba']];
+    const tiers = [['Elite'], ['First line'], ['Core'], ['Depth'], ['Late']];
     const maxV = Math.max(...R.board.skaters.map(r => r.value2027)), minV = Math.min(...R.board.skaters.map(r => r.value2027));
-    $('board').innerHTML = tiers.map(([name, tc]) => {
+    $('board').innerHTML = tiers.map(([name]) => {
       const list = R.board.skaters.filter(r => r.tier === name);
       if (!list.length) return '';
-      return `<div class="wa-tier" style="--c:${tc}"><h3>${name}<span class="wa-tag">${list.length}</span><i></i></h3><div class="wa-tier-grid">${list.map(r => {
+      return `<div class="wa-tier"><h3>${name}<span class="wa-tag">${list.length}</span><i></i></h3><div class="wa-tier-grid">${list.map(r => {
         const tr = r.trend == null ? '<span class="wa-tag">new</span>' : r.trend > 0 ? `<span class="pos">▲ ${r.trend}</span>` : r.trend < 0 ? `<span class="neg">▼ ${-r.trend}</span>` : '<span style="color:var(--muted)">＝</span>';
         const i = R.rows.indexOf(r);
         return `<div class="wa-bcard${hl && r.team === 'Yeti' ? ' hl' : ''}" style="--c:${color(r.team)}"${i >= 0 ? ` data-i="${i}"` : ''}>
@@ -310,5 +314,15 @@
 
   let resizeTimer;
   addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => R && renderScatter(), 150); });
-  start();
+  // Load only when the tab is first opened; redraw width-dependent parts each time it is shown.
+  document.addEventListener('westmount:season-shown', () => {
+    if (!started) { started = true; start(); } else if (R) requestAnimationFrame(renderScatter);
+  });
+  document.querySelector('.wa-subnav').addEventListener('click', e => {
+    const a = e.target.closest('a[href^="#sa-"]');
+    if (!a) return;
+    e.preventDefault();
+    document.getElementById(a.getAttribute('href').slice(1)).scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  if (!document.getElementById('season-view').hidden) { started = true; start(); }
 })();

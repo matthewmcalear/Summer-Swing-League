@@ -12,10 +12,10 @@
   'use strict';
 
   const TEAM_ORDER = ['Hawks', 'Kings', 'Coyotes', 'Lightning', 'Yeti', 'Devils'];
-  // Distinct on a dark background (the league site's own colours repeat red three times).
+  // Distinct team colours (the league site's own colours repeat red three times).
   const TEAM_COLORS = Object.freeze({
-    Hawks: '#f43f5e', Kings: '#c084fc', Coyotes: '#fb923c',
-    Lightning: '#3b82f6', Yeti: '#22d3ee', Devils: '#22c55e',
+    Hawks: '#c8102e', Kings: '#6d5a9c', Coyotes: '#c26a2b',
+    Lightning: '#1f5fa8', Yeti: '#3a9fd0', Devils: '#2e7d4f',
   });
   const FALLBACK_CAPTAINS = Object.freeze({
     Yeti: 'McAlear, Steven', Devils: 'Murciano, Emile', Kings: 'Mashaal, Alexander',

@@ -6,10 +6,13 @@
   <meta name="theme-color" content="#152e42">
   <title>Westmount Draft Room · 2026–2027</title>
   <link rel="stylesheet" href="/westmount-draft/styles.css?v=80891823b9ad">
+  <link rel="stylesheet" href="/westmount-draft/analysis.css?v=3">
   <script defer src="/westmount-draft/data.js?v=d33f557ab6d0"></script>
   <script defer src="/westmount-draft/draft-engine.js?v=3488cea8dbac"></script>
   <script defer src="/westmount-draft/locked-draft-2026.js?v=1"></script>
-  <script defer src="/westmount-draft/app.js?v=19d8aa748fef"></script>
+  <script defer src="/westmount-draft/app.js?v=season1"></script>
+  <script defer src="/westmount-draft/analysis-core.js?v=3"></script>
+  <script defer src="/westmount-draft/analysis.js?v=3"></script>
 </head>
 <body>
   <header class="site-header">
@@ -21,6 +24,7 @@
       <button data-view="board" aria-current="page">Draft board</button>
       <button data-view="teams">Team rosters</button>
       <button data-view="results">Simulations</button>
+      <button data-view="season">Season analysis</button>
       <span class="nav-caption">6 teams. One snake.</span>
     </nav>
   </header>
@@ -35,7 +39,6 @@
       <span>Steven’s draft-night PDFs</span>
       <a href="/westmount-draft/Westmount-Cheat-Sheet.pdf" target="_blank" rel="noopener">1-page cheat sheet ↗</a>
       <a href="/westmount-draft/Westmount-Draft-for-Steven.pdf" target="_blank" rel="noopener">Full guide &amp; roster ↗</a>
-      <a href="/westmount-analysis.html">Season analysis &amp; 2027 board →</a>
     </aside>
     <section id="board-view">
       <div class="page-heading"><div><p class="eyebrow">THURSDAY, SEPTEMBER 17</p><h1>Build the next Yeti.</h1></div><span id="draft-progress" class="muted"></span></div>
@@ -57,6 +60,67 @@
     </section>
     <section id="teams-view" hidden><div class="page-heading"><div><p class="eyebrow">THE LIVE BOARD</p><h1>Six teams taking shape.</h1></div></div><div id="teams" class="team-grid"></div><section id="analysis" class="panel" hidden></section></section>
     <section id="results-view" hidden><div class="page-heading"><div><p class="eyebrow">EXPLORE THE DRAFT</p><h1>Test the next few rounds.</h1></div></div><div class="panel simulation-controls"><div><h2>Simulate from this pick</h2><p>Every run uses the current order, captain rules and target preferences.</p></div><label>Runs <input id="sim-count" type="number" min="1" max="200" value="25"></label><button id="run-sims" class="primary">Run simulations</button></div><div id="results"></div></section>
+    <section id="season-view" class="wa" hidden>
+    <div class="page-heading wa-heading"><div><p class="eyebrow">LIVE FROM WESTMOUNTHOCKEY.COM</p><h1>How the draft is playing out.</h1></div><div class="wa-status" id="sa-status" aria-live="polite"><span class="wa-chip">Loading league data…</span></div></div>
+    <nav class="wa-subnav" aria-label="Season analysis sections"><a href="#sa-standings">Standings</a><a href="#sa-draft-vs-season">Draft vs season</a><a href="#sa-teams">Report cards</a><a href="#sa-players">Players</a><a href="#sa-board-2027">2027 board</a></nav>
+
+    <div id="sa-error" class="wa-error" hidden></div>
+
+    <section class="wa-kpis" id="sa-kpis" aria-label="Headlines"></section>
+
+    <section id="sa-standings" class="wa-section">
+      <div class="wa-section-head"><div><p class="wa-eyebrow">The table</p><h2>Standings & draft grades</h2></div><p class="wa-note">Grade = how far each team’s picks are scoring above (+) or below (–) where they were taken, on average.</p></div>
+      <div id="sa-standings-body" class="wa-standings"></div>
+    </section>
+
+    <section id="sa-draft-vs-season" class="wa-section">
+      <div class="wa-section-head"><div><p class="wa-eyebrow">Draft slot vs production</p><h2>Points per game by overall pick</h2></div><div class="wa-legend" id="sa-legend"></div></div>
+      <div class="wa-panel wa-chart-panel"><div id="sa-scatter" class="wa-scatter"></div><p class="wa-note">Skaters with at least 5 games. Dot size = games played. A ring means he’s playing for a different team than the one that drafted him. The dark line is each round’s average.</p></div>
+      <h3 class="wa-sub">Average points per game by round</h3>
+      <div id="sa-rounds" class="wa-rounds"></div>
+      <div class="wa-two">
+        <div><h3 class="wa-sub good">Steals <span>scoring far above their slot</span></h3><div id="sa-steals" class="wa-cardlist"></div></div>
+        <div><h3 class="wa-sub bad">Misses <span>scoring far below their slot</span></h3><div id="sa-busts" class="wa-cardlist"></div></div>
+      </div>
+      <h3 class="wa-sub">Playing somewhere else <span>drafted by one team, dressing for another</span></h3>
+      <div id="sa-moves" class="wa-moves"></div>
+    </section>
+
+    <section id="sa-teams" class="wa-section">
+      <div class="wa-section-head"><div><p class="wa-eyebrow">Report cards</p><h2>Every team’s 14 picks</h2></div><p class="wa-note">Bars are each pick’s points per game in draft order. Green = above his slot, red = below, grey = goalie or under 5 games.</p></div>
+      <div id="sa-team-cards" class="wa-team-grid"></div>
+    </section>
+
+    <section id="sa-players" class="wa-section">
+      <div class="wa-section-head"><div><p class="wa-eyebrow">All drafted players</p><h2>Player tracker</h2></div>
+        <div class="wa-controls">
+          <input id="sa-search" type="search" placeholder="Search a player…" aria-label="Search players">
+          <select id="sa-team-filter" aria-label="Team"><option value="">All teams</option></select>
+          <select id="sa-pos-filter" aria-label="Position"><option value="">All positions</option><option value="F">Forwards</option><option value="D">Defence</option><option value="G">Goalies</option></select>
+        </div>
+      </div>
+      <div class="wa-panel wa-table-wrap"><table class="wa-table" id="sa-player-table"></table></div>
+    </section>
+
+    <section id="sa-board-2027" class="wa-section">
+      <div class="wa-section-head"><div><p class="wa-eyebrow">Looking ahead</p><h2>2027 draft board</h2></div>
+        <div class="wa-controls">
+          <label class="wa-toggle"><input type="checkbox" id="sa-hl-yeti" checked> Highlight Yeti</label>
+          <button id="sa-dl-csv" class="wa-btn">Download CSV</button>
+          <button id="sa-dl-json" class="wa-btn ghost">Download JSON</button>
+        </div>
+      </div>
+      <p class="wa-note wa-board-note">Ranks this season’s production, steadied by last season and the five-year rate for players with few games, and compared within position. Arrows compare the projected 2027 round with the round he went in 2026.</p>
+      <div id="sa-goalie-board" class="wa-goalies"></div>
+      <div id="sa-board" class="wa-board"></div>
+    </section>
+
+    <details class="wa-panel wa-method">
+      <summary>How this page works</summary>
+      <div id="sa-method"></div>
+    </details>
+      <div id="sa-tooltip" class="wa-tip" role="tooltip" hidden></div>
+    </section>
     <footer class="season-note">Showcase Sept 14, 8:50–10:00 p.m. · Draft Sept 17 · Opener Sept 22 <span>2026–2027 Westmount Senior Hockey</span></footer>
   </main>
   <div class="action-bar"><div class="action-inner"><div class="action-left"><button id="undo" class="quiet">↶ Undo pick</button><span id="last-pick" class="muted"></span></div><div class="action-right"><button id="export" class="quiet">Save backup</button><button id="mock" class="secondary">Preview full draft</button></div></div></div>
