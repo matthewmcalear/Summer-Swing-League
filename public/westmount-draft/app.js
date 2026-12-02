@@ -543,7 +543,7 @@
     $('preview-banner').innerHTML = previewState?'<span><strong>Mock draft preview.</strong> Your live picks are saved separately.</span><button id="exit-preview" class="secondary">Return to live draft</button>':'';
     renderSetup(s); renderClock(s,rec,outlook); renderTargets(s,outlook); renderBoard(s,rec); renderTeams(s); renderResults();
     ['board','teams','results','season'].forEach(name=> { const el=$(`${name}-view`); if (el) el.hidden = view!==name; });
-    document.body.classList.toggle('season-mode', view==='season');
+    if (document.body && document.body.classList) document.body.classList.toggle('season-mode', view==='season');
     if (view==='season' && typeof Event === 'function') document.dispatchEvent(new Event('westmount:season-shown'));
     const hash = view==='season' ? '#season' : '';
     if (hasLocation && location.hash !== hash && (hash || location.hash==='#season')) history.replaceState(null,'',location.pathname+location.search+hash);
