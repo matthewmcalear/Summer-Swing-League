@@ -96,7 +96,8 @@
   
   let liveState = E.createState();
   let previewState = null;
-  let view = location.hash === '#season' ? 'season' : 'board';
+  const hasLocation = typeof location !== 'undefined' && typeof history !== 'undefined';
+  let view = hasLocation && location.hash === '#season' ? 'season' : 'board';
   let simulations = null;
   let recoveryRaw = null;
   let recoveryMessage = '';
@@ -543,9 +544,9 @@
     renderSetup(s); renderClock(s,rec,outlook); renderTargets(s,outlook); renderBoard(s,rec); renderTeams(s); renderResults();
     ['board','teams','results','season'].forEach(name=> { const el=$(`${name}-view`); if (el) el.hidden = view!==name; });
     document.body.classList.toggle('season-mode', view==='season');
-    if (view==='season') document.dispatchEvent(new Event('westmount:season-shown'));
+    if (view==='season' && typeof Event === 'function') document.dispatchEvent(new Event('westmount:season-shown'));
     const hash = view==='season' ? '#season' : '';
-    if (location.hash !== hash && (hash || location.hash==='#season')) history.replaceState(null,'',location.pathname+location.search+hash);
+    if (hasLocation && location.hash !== hash && (hash || location.hash==='#season')) history.replaceState(null,'',location.pathname+location.search+hash);
     document.querySelectorAll('.nav-inner [data-view]').forEach(button=>button.setAttribute('aria-current',button.dataset.view===view?'page':'false'));
     $('undo').disabled = !liveState.history.length || !!previewState || busy;
     $('mock').disabled = !!previewState || busy || E.isComplete(liveState,PLAYERS);
