@@ -98,7 +98,7 @@ export const LIMITS = {
  *   6:   the whole roster needs the admin password, not just skill levels (no
  *        new field; bumped so open pages reload into the locked editor)
  */
-export const APP_VERSION = 6
+export const APP_VERSION = 7
 
 /** The other five Westmount teams, offered as quick picks for the opponent. */
 export const OPPONENTS = ['Kings', 'Hawks', 'Devils', 'Lightning', 'Coyotes'] as const

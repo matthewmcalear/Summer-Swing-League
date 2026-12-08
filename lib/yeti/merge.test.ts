@@ -93,20 +93,30 @@ describe('keepRoster', () => {
     expect(result.board).toBe(edited)
   })
 
-  it('drops a player the save added, from the games too', () => {
+  it('keeps a player or sub the save added, in his spot and on beer', () => {
     const edited = applyAll(stored, [
       { t: 'addPlayer', player: { id: 'sub1', name: 'Sub', number: '99', skill: 'Elite', pos: 'F' }, game: 'g-2026-10-20', attendance: 'in' },
       { t: 'place', game: 'g-2026-10-20', player: 'sub1', slot: 'F3-LW' },
       { t: 'beer', game: 'g-2026-10-20', player: 'sub1', on: true },
     ])
     const { board, kept } = keepRoster(edited, stored)
+    expect(kept).toBe(0)
+    expect(board).toBe(edited)
+    expect(player(board, 'sub1')).toMatchObject({ name: 'Sub', skill: 'Elite', pos: 'F' })
+    expect(g(board, '2026-10-20').slots['F3-LW']).toBe('sub1')
+  })
+
+  it('keeps an added sub while putting back an edit to an existing player in the same save', () => {
+    const edited = applyAll(stored, [
+      { t: 'addPlayer', player: { id: 'sub1', name: 'Sub', number: '99', skill: 'Mid', pos: 'D' }, game: 'g-2026-10-20', attendance: 'in' },
+      { t: 'place', game: 'g-2026-10-20', player: 'sub1', slot: 'F3-LW' },
+      { t: 'editPlayer', player: 'hugo', patch: { skill: 'Elite' } },
+    ])
+    const { board, kept } = keepRoster(edited, stored)
     expect(kept).toBe(1)
-    expect(player(board, 'sub1')).toBeUndefined()
-    const game = g(board, '2026-10-20')
-    expect(game.attendance.sub1).toBeUndefined()
-    expect(game.slots['F3-LW']).toBeUndefined()
-    expect(game.beer).toEqual(['hugo'])
-    expect(board).toEqual(stored)
+    expect(player(board, 'hugo')).toEqual(player(stored, 'hugo'))
+    expect(player(board, 'sub1')).toMatchObject({ name: 'Sub', skill: 'Mid' })
+    expect(g(board, '2026-10-20').slots['F3-LW']).toBe('sub1')
   })
 
   it('brings back a player the save removed, with his attendance, spot and beer', () => {

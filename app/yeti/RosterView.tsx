@@ -42,7 +42,6 @@ const ATT_ORDER: Record<Attendance, number> = { in: 0, maybe: 1, out: 2 }
 export function RosterView({ board, game, info, dispatch, toast, newId }: RosterProps) {
   const [sort, setSort] = useState<SortKey>('lineup')
   const [editing, setEditing] = useState<string | 'new' | null>(null)
-  const admin = useYetiAdmin()
 
   const players = useMemo(() => {
     const list = board.players.slice()
@@ -151,9 +150,8 @@ export function RosterView({ board, game, info, dispatch, toast, newId }: Roster
         className="yt-btn yt-add"
         onClick={() => setEditing('new')}
         disabled={board.players.length >= LIMITS.players}
-        aria-label={admin.admin ? undefined : 'Add a player or sub (needs the admin password)'}
       >
-        {admin.admin ? <Plus size={18} aria-hidden="true" /> : <Lock size={17} aria-hidden="true" />} Add a player or sub
+        <Plus size={18} aria-hidden="true" /> Add a player or sub
       </button>
 
       <PlayerSheet
@@ -218,7 +216,8 @@ export function PlayerSheet({
   const [confirmRemove, setConfirmRemove] = useState(false)
   const admin = useYetiAdmin()
   // The roster needs the admin password: without it a player's details show but can't change.
-  const locked = !admin.admin
+  // Anyone can add a player or sub; changing one already on the roster needs the password.
+  const locked = !admin.admin && !isNew
   const skill = player ? player.skill : draftSkill
   const pos = player ? player.pos : draftPos
   const att = player ? attendanceOf(game, player.id) : draftAtt
@@ -251,8 +250,6 @@ export function PlayerSheet({
   }
 
   const slot = player ? info.placed.get(player.id) : undefined
-  // Adding a player without the password: just the password, then the form.
-  const askFirst = isNew && locked
 
   return (
     <Sheet
@@ -261,11 +258,9 @@ export function PlayerSheet({
       onClose={close}
       footer={
         isNew ? (
-          askFirst ? undefined : (
-            <button type="button" className="yt-btn" data-primary disabled={!name.trim()} onClick={add}>
-              <Plus size={17} aria-hidden="true" /> Add to roster
-            </button>
-          )
+          <button type="button" className="yt-btn" data-primary disabled={!name.trim()} onClick={add}>
+            <Plus size={17} aria-hidden="true" /> Add to roster
+          </button>
         ) : (
           <button type="button" className="yt-btn" data-primary onClick={close}>
             Done
@@ -273,116 +268,114 @@ export function PlayerSheet({
         )
       }
     >
+      {(!isNew || admin.admin) && (
+        <div className="yt-field">
+          <RosterAccess
+            admin={admin}
+            isNew={isNew}
+            toast={toast}
+            onUnlocked={() => {
+              // Edit from the board as it is now, in case it changed while this was open.
+              if (player) {
+                setName(player.name)
+                setNumber(player.number)
+              }
+            }}
+          />
+        </div>
+      )}
+
+      <div className="yt-form-row">
+        <label className="yt-field" data-grow>
+          <span className="yt-field-label">Name</span>
+          <input
+            className="yt-input"
+            value={locked && player ? player.name : name}
+            readOnly={locked}
+            maxLength={LIMITS.nameLength}
+            autoComplete="off"
+            autoCapitalize="words"
+            onChange={(e) => setName(e.target.value)}
+            onBlur={commitText}
+            data-autofocus={!locked || undefined}
+          />
+        </label>
+        <label className="yt-field" data-num>
+          <span className="yt-field-label">Number</span>
+          <input
+            className="yt-input"
+            value={locked && player ? player.number : number}
+            readOnly={locked}
+            inputMode="numeric"
+            maxLength={LIMITS.numberLength}
+            autoComplete="off"
+            onChange={(e) => setNumber(e.target.value)}
+            onBlur={commitText}
+          />
+        </label>
+      </div>
+
       <div className="yt-field">
-        <RosterAccess
-          admin={admin}
-          isNew={isNew}
-          toast={toast}
-          onUnlocked={() => {
-            // Edit from the board as it is now, in case it changed while this was open.
-            if (player) {
-              setName(player.name)
-              setNumber(player.number)
-            }
-          }}
+        <span className="yt-field-label">Skill</span>
+        <Segmented
+          label="Skill"
+          attr="skill"
+          value={skill}
+          options={SKILL_OPTIONS}
+          locked={locked}
+          onChange={(s) => (player ? dispatch({ t: 'editPlayer', player: player.id, patch: { skill: s } }) : setDraftSkill(s))}
         />
       </div>
 
-      {!askFirst && (
-        <>
-          <div className="yt-form-row">
-            <label className="yt-field" data-grow>
-              <span className="yt-field-label">Name</span>
-              <input
-                className="yt-input"
-                value={locked && player ? player.name : name}
-                readOnly={locked}
-                maxLength={LIMITS.nameLength}
-                autoComplete="off"
-                autoCapitalize="words"
-                onChange={(e) => setName(e.target.value)}
-                onBlur={commitText}
-                data-autofocus={!locked || undefined}
-              />
-            </label>
-            <label className="yt-field" data-num>
-              <span className="yt-field-label">Number</span>
-              <input
-                className="yt-input"
-                value={locked && player ? player.number : number}
-                readOnly={locked}
-                inputMode="numeric"
-                maxLength={LIMITS.numberLength}
-                autoComplete="off"
-                onChange={(e) => setNumber(e.target.value)}
-                onBlur={commitText}
-              />
-            </label>
-          </div>
+      <div className="yt-field">
+        <span className="yt-field-label">Position · {POSITION_LABEL[pos]}</span>
+        <Segmented
+          label="Position"
+          value={pos}
+          options={POS_OPTIONS}
+          locked={locked}
+          onChange={(p) => (player ? dispatch({ t: 'editPlayer', player: player.id, patch: { pos: p } }) : setDraftPos(p))}
+        />
+      </div>
 
-          <div className="yt-field">
-            <span className="yt-field-label">Skill</span>
-            <Segmented
-              label="Skill"
-              attr="skill"
-              value={skill}
-              options={SKILL_OPTIONS}
-              locked={locked}
-              onChange={(s) => (player ? dispatch({ t: 'editPlayer', player: player.id, patch: { skill: s } }) : setDraftSkill(s))}
-            />
-          </div>
-
-          <div className="yt-field">
-            <span className="yt-field-label">Position · {POSITION_LABEL[pos]}</span>
-            <Segmented
-              label="Position"
-              value={pos}
-              options={POS_OPTIONS}
-              locked={locked}
-              onChange={(p) => (player ? dispatch({ t: 'editPlayer', player: player.id, patch: { pos: p } }) : setDraftPos(p))}
-            />
-          </div>
-
-          <div className="yt-field">
-            <span className="yt-field-label">{formatGameDate(game.date)}</span>
-            <AttendanceToggle
-              size="lg"
-              name={player?.name ?? 'New player'}
-              value={att}
-              onChange={(v) => (player ? dispatch({ t: 'attend', game: game.id, player: player.id, value: v }) : setDraftAtt(v))}
-            />
-          </div>
-        </>
-      )}
+      <div className="yt-field">
+        <span className="yt-field-label">{formatGameDate(game.date)}</span>
+        <AttendanceToggle
+          size="lg"
+          name={player?.name ?? 'New player'}
+          value={att}
+          onChange={(v) => (player ? dispatch({ t: 'attend', game: game.id, player: player.id, value: v }) : setDraftAtt(v))}
+        />
+      </div>
 
       {player && (
         <div className="yt-field yt-inline">
-          <span>
-            {BEER} Beer for {formatGameDate(game.date)}
-            <small className="yt-inline-sub">{beerTurnsLabel(board, player.id, game.id)}</small>
-          </span>
-          <button
-            type="button"
-            className="yt-mini-btn yt-beer-toggle"
-            aria-pressed={game.beer.includes(player.id)}
-            onClick={() => {
-              const on = !game.beer.includes(player.id)
-              if (dispatch({ t: 'beer', game: game.id, player: player.id, on })) toast(on ? `${BEER} ${player.name} is on beer` : `${player.name} is off beer`)
-            }}
-          >
-            {game.beer.includes(player.id) ? `${BEER} Bringing` : 'Put on beer'}
-          </button>
+      <span>
+        {BEER} Beer for {formatGameDate(game.date)}
+        <small className="yt-inline-sub">{beerTurnsLabel(board, player.id, game.id)}</small>
+      </span>
+      <button
+        type="button"
+        className="yt-mini-btn yt-beer-toggle"
+        aria-pressed={game.beer.includes(player.id)}
+        onClick={() => {
+          const on = !game.beer.includes(player.id)
+          if (dispatch({ t: 'beer', game: game.id, player: player.id, on })) toast(on ? `${BEER} ${player.name} is on beer` : `${player.name} is off beer`)
+        }}
+      >
+        {game.beer.includes(player.id) ? `${BEER} Bringing` : 'Put on beer'}
+      </button>
         </div>
       )}
 
       {player && slot && (
         <div className="yt-field yt-inline">
-          <span>
-            In the lineup at <b>{slotLabel(slot)}</b>
-          </span>
-          <button type="button" className="yt-mini-btn" onClick={() => dispatch({ t: 'bench', game: game.id, player: player.id })}>
-            <UserMinus size={15} aria-hidden="true" /> Bench
-          </button>
+      <span>
+        In the lineup at <b>{slotLabel(slot)}</b>
+      </span>
+      <button type="button" className="yt-mini-btn" onClick={() => dispatch({ t: 'bench', game: game.id, player: player.id })}>
+        <UserMinus size={15} aria-hidden="true" /> Bench
+      </button>
         </div>
       )}
 

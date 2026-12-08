@@ -59,7 +59,9 @@ export function carryOverForOldPage(incoming: Board, stored: Board, appVersion: 
 export function keepRoster(incoming: Board, stored: Board): { board: Board; kept: number } {
   const sent = new Map(incoming.players.map((p) => [p.id, p]))
   const storedIds = new Set(stored.players.map((p) => p.id))
-  let kept = incoming.players.filter((p) => !storedIds.has(p.id)).length
+  // Anyone may add a player or sub; only changes to players already on the roster are kept back.
+  const added = incoming.players.filter((p) => !storedIds.has(p.id))
+  let kept = 0
   const removed: string[] = []
   for (const p of stored.players) {
     const s = sent.get(p.id)
@@ -74,8 +76,7 @@ export function keepRoster(incoming: Board, stored: Board): { board: Board; kept
 
   const before = new Map(stored.games.map((g) => [g.id, g]))
   const games = removed.length ? incoming.games.map((g) => putBack(g, before.get(g.id), removed)) : incoming.games
-  // Cleaning against the stored roster also clears out players the save added.
-  const board = sanitizeBoard({ ...incoming, players: stored.players, games }) ?? incoming
+  const board = sanitizeBoard({ ...incoming, players: [...stored.players, ...added], games }) ?? incoming
   return { board, kept }
 }
 

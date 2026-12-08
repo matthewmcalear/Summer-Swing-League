@@ -200,7 +200,7 @@ describe('BoardSync', () => {
     await settle()
     const snap = a.getSnapshot()
     expect(hugo(snap.board)).toMatchObject({ name: 'Hugo', skill: 'Low' }) // …until the server says no
-    expect(snap.board!.players.some((p) => p.id === 'sub1')).toBe(false)
+    expect(snap.board!.players.some((p) => p.id === 'sub1')).toBe(true) // anyone may add a sub
     expect(attendanceOf(game(snap.board), 'owen')).toBe('out')
     expect(snap.rosterRefused).toBe(1)
     expect(snap.status).toBe('live')

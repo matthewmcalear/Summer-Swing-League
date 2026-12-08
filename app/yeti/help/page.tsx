@@ -285,12 +285,12 @@ export default function YetiHelpPage() {
               <b>Tap a player</b> to mark him in or out for the game, put him on beer, or take him out of the lineup.
             </li>
             <li>
-              <b>The roster needs the admin password:</b> adding or removing players, and each player’s name, number, skill and position. In the player sheet tap{' '}
+              <b>Changing the roster needs the admin password:</b> removing players, and each player’s name, number, skill and position once he’s on the roster. In the player sheet tap{' '}
               <b>Unlock</b> and enter it once; that phone stays unlocked until you tap <b>Lock</b>. Without it the details show but can’t be changed. Removing a
               player takes him off every game (you can undo).
             </li>
             <li>
-              <b>Add a player or sub</b> at the bottom (admin). He appears on the bench, ready to drag in.
+              <b>Add a player or sub</b> at the bottom: anyone can, no password needed. Set his name, number, skill and position as you add him. He appears on the bench, ready to drag in.
             </li>
             <li>Sort by lines, skill, number or name.</li>
           </ul>
