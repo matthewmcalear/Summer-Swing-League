@@ -3,7 +3,7 @@
 import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, ExternalLink, Plus, Sun, Trash2, X } from 'lucide-react'
 import { addDays, daysBetween, parseImport, sortTrips, when, type Action, type Day, type Spot, type Trip } from '@/lib/ski/model'
-import { FORECAST_DAYS, ROUGH_AFTER, freshSnow, nextGoodDay, rainOn, sky, spotKey, verdict, type DayWeather } from '@/lib/ski/weather'
+import { FORECAST_DAYS, ROUGH_AFTER, freshSnow, nextGoodDay, rainOn, sky, snowNeeded, spotKey, verdict, type DayWeather } from '@/lib/ski/weather'
 import { useTrips, useTypical, useWeather, type LoginResult, type Weather } from './useSki'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -49,7 +49,7 @@ function headline(trip: Trip, weather: Weather | null, today: string): string {
   const w = when(trip, today)
   if (w.kind === 'local') {
     const next = nextGoodDay(main, today)
-    if (!next) return 'No fresh snow this week'
+    if (!next) return 'Not worth it this week'
     return `${next.date === today ? 'Today' : weekday(next.date)}: ${next.verdict.label.toLowerCase()}, ${cm(next.cm)} cm`
   }
   if (w.kind === 'past') return trip.place
@@ -232,6 +232,7 @@ function WeatherTab({ trip, weather, today }: { trip: Trip; weather: Weather | n
     return { date, at, days: daysAt(weather, at) }
   })
   const top = Math.max(20, ...cells.map((c) => c.days?.find((d) => d.date === c.date)?.snow ?? 0))
+  const main = daysAt(weather, trip.spots[0]) ?? []
   const good = w.kind === 'local' ? nextGoodDay(daysAt(weather, trip.spots[0]) ?? [], today) : null
   const todayVerdict = w.kind === 'local' ? verdict(daysAt(weather, trip.spots[0]) ?? [], today) : null
 
@@ -242,7 +243,7 @@ function WeatherTab({ trip, weather, today }: { trip: Trip; weather: Weather | n
           <b>{good ? (good.date === today ? 'Go today' : `Best bet: ${longDay(good.date)}`) : 'Nothing worth the drive this week'}</b>
           <span>
             {todayVerdict && `Today: ${todayVerdict.label.toLowerCase()}. `}
-            {good ? `${cm(good.cm)} cm of fresh snow by then.` : 'No day in the next week has 5 cm or more of fresh snow.'}
+            {good ? `${cm(good.cm)} cm of fresh snow by then.` : snowNeeded(main, addDays(today, 1)) > 5 ? 'The rain will freeze into an icy base, so it needs about 15 cm of fresh snow on top.' : 'No day in the next week has 5 cm or more of fresh snow.'}
           </span>
         </p>
       )}
@@ -272,6 +273,9 @@ function WeatherTab({ trip, weather, today }: { trip: Trip; weather: Weather | n
       </ol>
       <p className="sk-foot">
         {follow ? 'Each day is for where you’ll be, at skiing height.' : `${place.name} at ${place.elev.toLocaleString('en-US')} m.`} Faded days are more than a week out and will change.
+        {trip.links.filter((l) => l.url.startsWith('https://sslgolf.com/snow')).map((l) => (
+          <a key={l.url} href={l.url} target="_blank" rel="noreferrer">Longer snow forecast <ExternalLink size={13} aria-hidden /></a>
+        ))}
         {trip.spots.filter((s) => s.report && (follow || s === place)).map((s) => (
           <a key={s.id} href={s.report} target="_blank" rel="noreferrer">{s.name} snow report <ExternalLink size={13} aria-hidden /></a>
         ))}
@@ -304,7 +308,7 @@ function DayCell({ date, today, days, top, place, rough }: { date: string; today
       <span className="sk-temp"><b>{deg(day.max)}</b> {deg(day.min)}</span>
       <span className="sk-bar" aria-hidden><i style={{ height: `${Math.max(day.snow > 0 ? 4 : 0, (day.snow / top) * 100)}%` }} /></span>
       <span className="sk-snow"><b>{cm(day.snow)}</b> cm{rain >= 0.5 && <em>{Math.round(rain)} mm rain</em>}</span>
-      <span className={`sk-tag sk-${v.tone}`}>{v.label}</span>
+      <span className={`sk-tag sk-${v.tone}`}>{v.from ? `${weekday(v.from)}’s ${v.tone === 'great' ? 'powder' : 'snow'}` : v.label}</span>
       <span className="sk-wind">{Math.round(day.gust)} km/h gusts</span>
     </li>
   )

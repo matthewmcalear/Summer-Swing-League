@@ -43,6 +43,15 @@ describe('verdict', () => {
     expect(last({ snow: 2 })).toBe('A little snow')
     expect(last({ snow: 4.7 })).toBe('Fresh snow')
   })
+  it('says which day the snow came from when it fell earlier', () => {
+    const on = (i: number, ...over: Partial<DayWeather>[]) => verdict(week(...over), addDays(D, i))?.from
+    expect(on(0, { snow: 14 })).toBeUndefined()
+    expect(on(1, { snow: 14 }, { snow: 3 })).toBe(D)
+    expect(on(2, { snow: 14 }, { snow: 3 }, {})).toBe(D)
+    expect(on(2, { snow: 4 }, { snow: 9 }, {})).toBe(addDays(D, 1))
+    expect(on(2, {}, {}, {})).toBeUndefined()
+    expect(on(1, { snow: 30, rain: 9, max: 3 }, { snow: 6 })).toBeUndefined()
+  })
   it('ignores "rain" far below freezing, but not freezing rain', () => {
     expect(last({ rain: 4, snow: 12, max: -4 })).toBe('Fresh snow')
     expect(last({ rain: 4, code: 66, max: -2 })).toBe('Rain')
@@ -55,6 +64,10 @@ describe('verdict', () => {
 describe('nextGoodDay', () => {
   it('prefers the first powder day over an earlier dusting', () => {
     expect(nextGoodDay(week({}, { snow: 6 }, { snow: 14 }, { snow: 1 }), D)).toMatchObject({ date: addDays(D, 2), cm: 20 })
+  })
+  it('wants much more snow on top of a frozen soaking', () => {
+    expect(nextGoodDay(week({ rain: 45, max: 10 }, {}, { snow: 3 }, { snow: 3 }), D)).toBeNull()
+    expect(nextGoodDay(week({ rain: 45, max: 10 }, {}, { snow: 9 }, { snow: 9 }), D)).toMatchObject({ date: addDays(D, 3), cm: 18 })
   })
   it('ignores rain, sunshine without snow, and days too far out to trust', () => {
     expect(nextGoodDay(week({ rain: 20, max: 3 }, { code: 0 }), D)).toBeNull()

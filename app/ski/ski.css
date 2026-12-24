@@ -81,7 +81,7 @@ body:has(.ski) main { max-width: none; padding: 0; }
 .sk-temp { grid-area: temp; color: var(--ink2); white-space: nowrap; }
 .sk-temp b { font-size: 18px; font-weight: 600; color: var(--ink); }
 .sk-bar { display: none; }
-.sk-snow { grid-area: snow; line-height: 1.2; font-size: 14px; }
+.sk-snow { grid-area: snow; line-height: 1.2; font-size: 14px; white-space: nowrap; }
 .sk-snow b { font: 700 21px/1 var(--font-ski-display), sans-serif; }
 .sk-snow em { display: block; font-style: normal; color: var(--accent); }
 .sk-wind { grid-area: wind; justify-self: end; font-size: 13px; color: var(--ink2); }
@@ -145,7 +145,7 @@ body:has(.ski) main { max-width: none; padding: 0; }
 
 @media (min-width: 900px) {
   .sk-app { display: flex; flex-direction: column; height: 100dvh; min-height: 560px; }
-  .sk-top { padding-inline: 24px; }
+  .sk-top { padding-inline: max(24px, calc((100% - 1480px) / 2 + 24px)); }
   .sk-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 24px; width: 100%; padding: 18px 24px; }
   .sk-trips { grid-template-columns: minmax(0, 1fr); align-content: start; margin: 0; min-height: 0; overflow-y: auto; }
   .sk-main { display: flex; flex-direction: column; min-height: 0; }

@@ -153,6 +153,8 @@ export type Tone = 'great' | 'good' | 'fair' | 'poor'
 export interface Verdict {
   tone: Tone
   label: string
+  /** The earlier day most of the snow fell, when little of it falls on the day itself. */
+  from?: string
 }
 
 const RAIN_MM = 2
@@ -181,6 +183,14 @@ export function freshSnow(days: DayWeather[], date: string): { cm: number; raine
   return { cm, rained: false }
 }
 
+/** Which of the two days before brought the snow, or nothing if the day itself did. */
+function snowFrom(days: DayWeather[], date: string, cm: number): { from?: string } {
+  const on = (d: string) => days.find((x) => x.date === d)?.snow ?? 0
+  if (on(date) >= cm / 2) return {}
+  const [one, two] = [addDays(date, -1), addDays(date, -2)]
+  return { from: on(two) > on(one) && !(rainOn(days.find((x) => x.date === one)!) >= RAIN_MM) ? two : one }
+}
+
 export function verdict(days: DayWeather[], date: string): Verdict | null {
   const day = days.find((d) => d.date === date)
   if (!day) return null
@@ -191,13 +201,21 @@ export function verdict(days: DayWeather[], date: string): Verdict | null {
   if (rained && cm < FRESH_GOOD) return day.max > 1 ? { tone: 'fair', label: 'Slushy' } : { tone: 'poor', label: 'Icy after rain' }
   if (day.gust >= WINDY) return { tone: 'fair', label: 'Very windy' }
   if (day.max <= BITTER) return { tone: 'fair', label: 'Bitterly cold' }
-  if (cm >= FRESH_GREAT) return { tone: 'great', label: 'Powder' }
-  if (cm >= FRESH_GOOD) return { tone: 'good', label: 'Fresh snow' }
+  if (cm >= FRESH_GREAT) return { tone: 'great', label: 'Powder', ...snowFrom(days, date, fresh.cm) }
+  if (cm >= FRESH_GOOD) return { tone: 'good', label: 'Fresh snow', ...snowFrom(days, date, fresh.cm) }
   if (day.max > 4) return { tone: 'fair', label: 'Soft and warm' }
-  return day.code <= 2 ? { tone: 'good', label: 'Clear' } : { tone: 'fair', label: cm > 0 ? 'A little snow' : 'No new snow' }
+  return day.code <= 2 ? { tone: 'good', label: 'Clear' } : cm > 0 ? { tone: 'fair', label: 'A little snow', ...snowFrom(days, date, fresh.cm) } : { tone: 'fair', label: 'No new snow' }
 }
 
 const ORDER: Tone[] = ['great', 'good', 'fair', 'poor']
+
+const SOAKED_MM = 10
+
+/** Fresh snow, cm, that makes a drive worthwhile: far more when recent rain has frozen underneath. */
+export function snowNeeded(days: DayWeather[], date: string): number {
+  const soaked = days.some((d) => d.date >= addDays(date, -7) && d.date < date && rainOn(d) >= SOAKED_MM)
+  return soaked ? FRESH_GREAT : FRESH_GOOD
+}
 
 /**
  * The day to go to a local hill: the first with fresh snow from today on, while
@@ -209,7 +227,7 @@ export function nextGoodDay(days: DayWeather[], today: string): { date: string; 
     const date = addDays(today, i)
     const v = verdict(days, date)
     const { cm } = freshSnow(days, date)
-    if (!v || Math.round(cm) < FRESH_GOOD || (v.tone !== 'great' && v.tone !== 'good')) continue
+    if (!v || Math.round(cm) < snowNeeded(days, date) || (v.tone !== 'great' && v.tone !== 'good')) continue
     if (!best || ORDER.indexOf(v.tone) < ORDER.indexOf(best.verdict.tone)) best = { date, verdict: v, cm }
   }
   return best

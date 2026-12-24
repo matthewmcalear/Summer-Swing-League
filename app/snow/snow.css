@@ -151,7 +151,8 @@ li:not(.sn-on-trip) + .sn-on-trip, .sn-on-trip:first-child { border-radius: 8px 
   .sn-sheet img { order: 2; max-width: 200px; }
 }
 @media (min-width: 900px) {
-  .sn-top, .sn-body { padding-inline: 24px; }
+  .sn-body { padding-inline: 24px; }
+  .sn-top { padding-inline: max(24px, calc((100% - 1480px) / 2 + 24px)); }
   .sn-areas { gap: 12px; }
   .sn-areas .sn-tile { cursor: default; border-color: var(--line); box-shadow: none; }
   .sn-panel { grid-column: auto; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; margin: 0; }
