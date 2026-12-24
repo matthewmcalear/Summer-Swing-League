@@ -12,10 +12,19 @@ describe('forecast', () => {
     expect(url.searchParams.get('latitude')).toBe('1,3')
     expect(url.searchParams.get('elevation')).toBe('300,500')
   })
+  const values = (model: string, v: Record<string, (number | null)[]>) => Object.fromEntries(Object.entries(v).map(([k, list]) => [`${k}_${model}`, list]))
   it('adds showers to rain, takes the midday freezing level and skips days with no temperature', () => {
-    const daily = { time: [D, addDays(D, 1)], weather_code: [61, null], temperature_2m_max: [3, null], temperature_2m_min: [1, null], snowfall_sum: [null, null], rain_sum: [2, null], showers_sum: [1.5, null], wind_gusts_10m_max: [30, null] }
-    const days = readForecast({ daily, hourly: { time: [`${D}T00:00`, `${D}T12:00`], freezing_level_height: [100, 1800] } } as never)
+    const daily = { time: [D, addDays(D, 1)], ...values('ecmwf_ifs', { weather_code: [61, null], temperature_2m_max: [3, null], temperature_2m_min: [1, null], snowfall_sum: [null, null], rain_sum: [2, null], showers_sum: [1.5, null], wind_gusts_10m_max: [30, null] }) }
+    const days = readForecast({ daily, hourly: { time: [`${D}T00:00`, `${D}T12:00`], freezing_level_height_ecmwf_ifs: [null, null], freezing_level_height_gfs_global: [100, 1800] } } as never)
     expect(days).toEqual([{ date: D, code: 61, max: 3, min: 1, snow: 0, rain: 3.5, gust: 30, freezing: 1800 }])
+  })
+  it('trusts the European model, and the American one only where that stops', () => {
+    const daily = {
+      time: [D, addDays(D, 1)],
+      ...values('ecmwf_ifs', { temperature_2m_max: [-5, null], temperature_2m_min: [-9, null], snowfall_sum: [4, null] }),
+      ...values('gfs_global', { temperature_2m_max: [-1, -2], temperature_2m_min: [-3, -4], snowfall_sum: [0, 1] }),
+    }
+    expect(readForecast({ daily } as never, 2.5).map((d) => [d.max, d.snow])).toEqual([[-5, 10], [-2, 2.5]])
   })
 })
 

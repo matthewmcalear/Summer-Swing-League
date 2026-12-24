@@ -1,16 +1,23 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { applyAction, type Action, type SkiData, type Trip } from '@/lib/ski/model'
+import { applyAction, type Action, type SkiData, type Spot, type Trip } from '@/lib/ski/model'
+import { fetchPast, fetchRuns, fetchSoFar, winterNow, type Runs, type Winters } from '@/lib/ski/season'
 import { fetchForecasts, fetchTypical, spotKey, type DayWeather, type Typical } from '@/lib/ski/weather'
+import type { StationReading } from '@/lib/snow/stations'
 
 // The page's data. Trips and the last forecast are also kept on the phone, so
 // the plan still opens on a mountain with no signal.
 
 const TRIPS_KEY = 'ski:trips:v1'
-const WEATHER_KEY = 'ski:weather:v1'
+const WEATHER_KEY = 'ski:weather:v2'
 const TYPICAL_KEY = 'ski:typical:v1'
+const SEASON_KEY = 'ski:season:v1'
+const STATIONS_KEY = 'ski:stations:v1'
+/** From before the forecast changed models. */
+const OLD_KEYS = ['ski:weather:v1']
 const WEATHER_MAX_AGE = 30 * 60_000
+const SEASON_MAX_AGE = 3 * 3_600_000
 
 function load<T>(key: string): T | null {
   try {
@@ -28,13 +35,15 @@ function save(key: string, value: unknown) {
   }
 }
 
-function forget() {
+function drop(keys: string[]) {
   try {
-    ;[TRIPS_KEY, WEATHER_KEY, TYPICAL_KEY].forEach((k) => window.localStorage.removeItem(k))
+    keys.forEach((k) => window.localStorage.removeItem(k))
   } catch {
     // nothing kept
   }
 }
+
+const forget = () => drop([TRIPS_KEY, WEATHER_KEY, TYPICAL_KEY, SEASON_KEY, STATIONS_KEY, ...OLD_KEYS])
 
 export type Phase = 'loading' | 'login' | 'ready' | 'error'
 export type LoginResult = 'ok' | 'wrong' | 'error'
@@ -142,6 +151,7 @@ export function useWeather(trips: Trip[] | undefined) {
       try {
         const next = { places: Object.fromEntries(await fetchForecasts(list)), at: Date.now() }
         save(WEATHER_KEY, next)
+        drop(OLD_KEYS)
         if (!live) return
         setWeather(next)
         setFailed(false)
@@ -190,4 +200,89 @@ export function useTypical(trip: Trip): Typical | null {
   }, [key])
 
   return found?.key === key ? found.value : null
+}
+
+/** What the snow charts are drawn from, by place (spotKey). */
+export interface SeasonData {
+  /** Finished winters, and the last one they include. */
+  past: Record<string, { upTo: number; winters: Winters }>
+  soFar: Record<string, { today: string; at: number; snow: number[] }>
+  runs: Record<string, Runs & { at: number }>
+}
+
+const NO_SEASON: SeasonData = { past: {}, soFar: {}, runs: {} }
+
+/**
+ * Snowfall at some mountains: earlier winters, this one so far, and many runs of
+ * the forecast. Earlier winters are only downloaded once on each phone.
+ */
+export function useSeason(spots: Spot[], today: string) {
+  const [data, setData] = useState<SeasonData>(NO_SEASON)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const wanted = JSON.stringify(spots)
+
+  useEffect(() => {
+    const list = JSON.parse(wanted) as Spot[]
+    const winter = winterNow(today)
+    if (list.length === 0 || winter === null) return
+    let live = true
+    let have: SeasonData = { ...NO_SEASON, ...load<SeasonData>(SEASON_KEY) }
+    const show = () => live && setData(have)
+    const keep = (more: Partial<SeasonData>) => {
+      have = { past: { ...have.past, ...more.past }, soFar: { ...have.soFar, ...more.soFar }, runs: { ...have.runs, ...more.runs } }
+      save(SEASON_KEY, have)
+      show()
+    }
+    const fresh = (x: { at: number } | undefined) => !!x && Date.now() - x.at < SEASON_MAX_AGE
+    const without = (ok: (key: string) => boolean) => list.filter((s) => !ok(spotKey(s)))
+    const named = <T, U>(found: Record<string, T>, as: (x: T) => U) => Object.fromEntries(Object.entries(found).map(([k, v]) => [k, as(v)]))
+
+    const update = async () => {
+      show()
+      const past = without((k) => have.past[k]?.upTo === winter - 1)
+      const soFar = without((k) => have.soFar[k]?.today === today && fresh(have.soFar[k]))
+      const runs = without((k) => have.runs[k]?.from === today && fresh(have.runs[k]))
+      const results = await Promise.allSettled([
+        past.length > 0 && fetchPast(past, winter).then((r) => keep({ past: named(r, (winters) => ({ upTo: winter - 1, winters })) })),
+        soFar.length > 0 && fetchSoFar(soFar, winter, today).then((r) => keep({ soFar: named(r, (snow) => ({ today, at: Date.now(), snow })) })),
+        runs.length > 0 && fetchRuns(runs, today).then((r) => keep({ runs: named(r, (x) => ({ ...x, at: Date.now() })) })),
+      ])
+      // Without the runs there's still a forecast, just no likely range.
+      if (live) setFailed(results.slice(0, 2).some((r) => r.status === 'rejected'))
+    }
+    void update()
+    return () => {
+      live = false
+    }
+  }, [wanted, today, attempt])
+
+  return { data, failed, retry: () => setAttempt((n) => n + 1) }
+}
+
+/** The weather stations behind /snow. Extra information: without them the page leaves their chart out. */
+export function useStations(): StationReading[] {
+  const [stations, setStations] = useState<StationReading[]>([])
+  useEffect(() => {
+    let live = true
+    const look = async () => {
+      const kept = load<{ at: number; stations: StationReading[] }>(STATIONS_KEY)
+      if (kept) setStations(kept.stations)
+      if (kept && Date.now() - kept.at < WEATHER_MAX_AGE) return
+      try {
+        const res = await fetch('/api/snow/stations')
+        if (!res.ok) return
+        const { stations: next } = (await res.json()) as { stations: StationReading[] }
+        save(STATIONS_KEY, { at: Date.now(), stations: next })
+        if (live) setStations(next)
+      } catch {
+        // no signal: the last readings stay
+      }
+    }
+    void look()
+    return () => {
+      live = false
+    }
+  }, [])
+  return stations
 }

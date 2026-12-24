@@ -21,6 +21,8 @@ describe('cleanTrip', () => {
   it('only keeps web links', () => {
     const links = [{ label: 'ok', url: 'https://example.com/a' }, { label: 'bad', url: 'javascript:alert(1)' }]
     expect(trip({ links }).links).toEqual([{ label: 'ok', url: 'https://example.com/a' }])
+    expect(trip({ spots: [{ ...spot, cams: 'https://example.com/cams' }] }).spots[0].cams).toBe('https://example.com/cams')
+    expect(trip({ spots: [{ ...spot, cams: 'javascript:alert(1)' }] }).spots[0].cams).toBeUndefined()
   })
   it('sorts days and drops a forecast place the trip does not have', () => {
     const days = [{ date: '2030-01-06', title: 'B', spot: 'nope' }, { date: '2030-01-05', title: 'A', spot: 'hill' }]

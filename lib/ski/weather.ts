@@ -43,7 +43,14 @@ export const ROUGH_AFTER = 6
 const PAST_DAYS = 3
 
 const FORECAST = 'https://api.open-meteo.com/v1/forecast'
-const ARCHIVE = 'https://archive-api.open-meteo.com/v1/archive'
+export const ARCHIVE = 'https://archive-api.open-meteo.com/v1/archive'
+
+/**
+ * In order of trust. The European model comes first because the service's own
+ * pick misses nearly all the snow in the Canadian Rockies. The American one
+ * fills in what the first leaves out: the freezing level and the last day or two.
+ */
+const MODELS = ['ecmwf_ifs', 'gfs_global']
 
 export function forecastUrl(spots: Spot[]): string {
   const q = new URLSearchParams({
@@ -52,6 +59,7 @@ export function forecastUrl(spots: Spot[]): string {
     elevation: spots.map((s) => s.elev).join(','),
     daily: 'weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,rain_sum,showers_sum,wind_gusts_10m_max',
     hourly: 'freezing_level_height',
+    models: MODELS.join(','),
     timezone: 'auto',
     forecast_days: String(FORECAST_DAYS),
     past_days: String(PAST_DAYS),
@@ -59,29 +67,42 @@ export function forecastUrl(spots: Spot[]): string {
   return `${FORECAST}?${q}`
 }
 
+type Values = Record<string, (number | null)[]> & { time: string[] }
+
 interface Reply {
-  daily: Record<string, (number | null)[]> & { time: string[] }
-  hourly?: { time: string[]; freezing_level_height?: (number | null)[] }
+  daily: Values
+  hourly?: Values
+}
+
+/** One value, from the first model that has it. Replies name each column after its model. */
+function pick(from: Values, name: string, i: number): number | null {
+  for (const m of MODELS) {
+    const v = from[`${name}_${m}`]?.[i]
+    if (v != null) return v
+  }
+  return null
 }
 
 export function readForecast(reply: Reply, snowFactor = 1): DayWeather[] {
-  const d = reply.daily
-  const freezing = new Map((reply.hourly?.time ?? []).map((t, i) => [t, reply.hourly?.freezing_level_height?.[i] ?? null]))
+  const { daily, hourly } = reply
+  const noon = new Map((hourly?.time ?? []).map((t, i) => [t, i]))
   // Snowfall can be null on the last day; a day without temperatures is no use.
-  return (d.time as string[]).flatMap((date, i) => {
-    const max = d.temperature_2m_max[i]
-    const min = d.temperature_2m_min[i]
+  return daily.time.flatMap((date, i) => {
+    const day = (name: string) => pick(daily, name, i)
+    const max = day('temperature_2m_max')
+    const min = day('temperature_2m_min')
     if (max == null || min == null) return []
+    const at = noon.get(`${date}T12:00`)
     return [
       {
         date,
-        code: d.weather_code[i] ?? 3,
+        code: day('weather_code') ?? 3,
         max,
         min,
-        snow: (d.snowfall_sum[i] ?? 0) * snowFactor,
-        rain: (d.rain_sum[i] ?? 0) + (d.showers_sum?.[i] ?? 0),
-        gust: d.wind_gusts_10m_max[i] ?? 0,
-        freezing: freezing.get(`${date}T12:00`) ?? null,
+        snow: (day('snowfall_sum') ?? 0) * snowFactor,
+        rain: (day('rain_sum') ?? 0) + (day('showers_sum') ?? 0),
+        gust: day('wind_gusts_10m_max') ?? 0,
+        freezing: hourly && at !== undefined ? pick(hourly, 'freezing_level_height', at) : null,
       },
     ]
   })

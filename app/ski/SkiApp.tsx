@@ -3,11 +3,15 @@
 import dynamic from 'next/dynamic'
 import { useCallback, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, ExternalLink, Plus, Sun, Trash2, X } from 'lucide-react'
-import { addDays, daysBetween, parseImport, sortTrips, when, type Action, type Day, type Spot, type Trip } from '@/lib/ski/model'
-import { FORECAST_DAYS, ROUGH_AFTER, freshSnow, nextGoodDay, rainOn, sky, snowNeeded, spotKey, verdict, type DayWeather } from '@/lib/ski/weather'
+import { addDays, daysBetween, parseImport, sortTrips, when, type Action, type Day, type Trip } from '@/lib/ski/model'
+import { FORECAST_DAYS, ROUGH_AFTER, freshSnow, nextGoodDay, rainOn, sky, snowNeeded, verdict, type DayWeather } from '@/lib/ski/weather'
+import { camFor } from '@/lib/ski/cams'
 import { dayStops } from '@/lib/ski/route'
 import { amountRange, costSummary } from '@/lib/ski/costs'
-import { useTrips, useTypical, useWeather, type LoginResult, type Weather } from './useSki'
+import { mountains } from '@/lib/ski/season'
+import { cm, daysAt, deg, fmt, longDay, monthDay, plural, range, weekday } from './format'
+import SnowTab, { Cameras } from './SnowTab'
+import { useSeason, useStations, useTrips, useTypical, useWeather, type LoginResult, type Weather } from './useSki'
 
 // Leaflet needs a browser, and only some tabs show a map.
 const TripMap = dynamic(() => import('./TripMap'), { ssr: false, loading: () => <div className="sk-map" /> })
@@ -19,15 +23,6 @@ const localToday = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
-const utc = (iso: string) => new Date(`${iso}T00:00:00Z`)
-const fmt = (iso: string, o: Intl.DateTimeFormatOptions) => utc(iso).toLocaleDateString('en-US', { ...o, timeZone: 'UTC' })
-const weekday = (iso: string) => fmt(iso, { weekday: 'short' })
-const monthDay = (iso: string) => fmt(iso, { month: 'short', day: 'numeric' })
-const longDay = (iso: string) => fmt(iso, { weekday: 'long', month: 'short', day: 'numeric' })
-const range = (a: string, b: string) => `${monthDay(a)} to ${a.slice(0, 7) === b.slice(0, 7) ? fmt(b, { day: 'numeric' }) : monthDay(b)}`
-const deg = (n: number) => `${Math.round(n) || 0}°`.replace('-', '−')
-const cm = (n: number) => (n > 0 && n < 1 ? '<1' : String(Math.round(n)))
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 
 const ICONS = { sun: Sun, part: CloudSun, cloud: Cloud, fog: CloudFog, rain: CloudRain, snow: CloudSnow, storm: CloudLightning }
@@ -39,8 +34,6 @@ function countdown(trip: Trip, today: string) {
   if (w.kind === 'during') return `Day ${w.day} of ${w.of}`
   return w.days === 1 ? 'Tomorrow' : `In ${w.days} days`
 }
-
-const daysAt = (weather: Weather | null, spot: Spot | undefined) => (weather && spot ? weather.places[spotKey(spot)] : undefined)
 
 /** Where you'll be on a date: that day's own place, else the trip's main one. */
 const spotOn = (trip: Trip, date: string) => trip.spots.find((s) => s.id === trip.days.find((d) => d.date === date)?.spot) ?? trip.spots[0]
@@ -196,14 +189,18 @@ function Login({ login }: { login: (password: string) => Promise<LoginResult> })
 
 // ── One trip ─────────────────────────────────────────────────────────────────
 
-type Tab = 'weather' | 'map' | 'plan' | 'todo' | 'bookings' | 'costs'
+type Tab = 'weather' | 'snow' | 'map' | 'plan' | 'todo' | 'bookings' | 'costs'
 type Send = (action: Action) => Promise<boolean>
 
 function TripView({ trip, weather, today, send }: { trip: Trip; weather: Weather | null; today: string; send: Send }) {
   const [tab, setTab] = useState<Tab>('weather')
+  // Loaded with the trip, not with the Snow tab, so the charts are there when the signal isn't.
+  const history = useSeason(mountains(trip), today)
+  const stations = useStations()
   const open = trip.todos.filter((t) => !t.done).length
   const tabs: [Tab, string][] = [
     ['weather', 'Weather'],
+    ['snow', 'Snow'],
     ...(trip.days.length ? [['plan', 'Plan'] as [Tab, string]] : []),
     ['map', 'Map'],
     ['todo', open ? `To do (${open})` : 'To do'],
@@ -223,6 +220,7 @@ function TripView({ trip, weather, today, send }: { trip: Trip; weather: Weather
       </div>
       <div className="sk-panel" role="tabpanel">
         {tab === 'weather' && <WeatherTab trip={trip} weather={weather} today={today} />}
+        {tab === 'snow' && <SnowTab trip={trip} weather={weather} today={today} history={history} stations={stations} />}
         {tab === 'map' && <MapTab trip={trip} weather={weather} today={today} />}
         {tab === 'plan' && <PlanTab trip={trip} weather={weather} today={today} />}
         {tab === 'todo' && <TodoTab trip={trip} today={today} send={send} />}
@@ -292,6 +290,7 @@ function WeatherTab({ trip, weather, today }: { trip: Trip; weather: Weather | n
           <DayCell key={date} date={date} today={today} days={days} top={top} place={follow ? at.name : undefined} rough={daysBetween(today, date) > ROUGH_AFTER} />
         ))}
       </ol>
+      <Cameras trip={trip} />
       <p className="sk-foot">
         {follow ? 'Each day is for where you’ll be, at skiing height.' : `${place.name} at ${place.elev.toLocaleString('en-US')} m.`} Faded days are more than a week out and will change.
         {trip.links.filter((l) => l.url.startsWith('https://sslgolf.com/snow')).map((l) => (
@@ -391,6 +390,7 @@ function PlanDay({ trip, day, weather }: { trip: Trip; day: Day; weather: Weathe
   const days = daysAt(weather, at)
   const w = days?.find((d) => d.date === day.date)
   const fresh = days ? freshSnow(days, day.date) : null
+  const cam = day.spot && camFor(at)
   return (
     <article className="sk-planday">
       <h3>{day.title}</h3>
@@ -402,7 +402,7 @@ function PlanDay({ trip, day, weather }: { trip: Trip; day: Day; weather: Weathe
       )}
       <p className="sk-text">{day.text}</p>
       {day.sleep && <p className="sk-text"><b>Sleep:</b> {day.sleep}</p>}
-      <Links links={day.links} />
+      <Links links={cam ? [...day.links, { label: `${at.name} live cameras`, url: cam }] : day.links} />
     </article>
   )
 }
@@ -514,7 +514,7 @@ function Links({ links }: { links: { label: string; url: string }[] }) {
 
 const ASK = `Turn this trip into JSON for my ski page. Reply with one JSON block only, using this shape. Leave out anything you don't know, and don't invent details.
 {"trips":[{"id":"short-id","name":"Short name","place":"Resort, region","start":"YYYY-MM-DD","end":"YYYY-MM-DD","summary":"One or two sentences",
-"spots":[{"id":"hill","name":"Resort","lat":0.0,"lon":0.0,"elev":2000,"report":"https://snow-report"}],
+"spots":[{"id":"hill","name":"Resort","lat":0.0,"lon":0.0,"elev":2000,"report":"https://snow-report","cams":"https://live-camera-page"}],
 "days":[{"date":"YYYY-MM-DD","title":"Short title","text":"The plan","sleep":"Hotel","spot":"hill","ski":true,"stops":[{"name":"Town","lat":0.0,"lon":0.0}],"links":[{"label":"Map","url":"https://"}]}],
 "bookings":[{"label":"Flights","detail":"Details","booked":true}],
 "todos":[{"id":"short-id","text":"What to do","due":"YYYY-MM-DD"}],

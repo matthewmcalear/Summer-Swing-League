@@ -13,6 +13,8 @@ export interface Spot {
   snowFactor?: number
   /** The resort's own snow report. */
   report?: string
+  /** A page with live cameras, when it's not one lib/ski/cams.ts knows. */
+  cams?: string
 }
 
 /** A place on the map. */
@@ -138,7 +140,8 @@ const cleanLink = (r: Raw): Link | null => {
 const cleanSpot = (r: Raw): Spot | null => {
   if (!slug(r.id) || !text(r.name) || !inRange(r.lat, -90, 90) || !inRange(r.lon, -180, 180) || !inRange(r.elev, 0, 6000)) return null
   const report = webUrl(r.report)
-  return { id: slug(r.id), name: text(r.name, 60), lat: r.lat, lon: r.lon, elev: r.elev, ...(inRange(r.snowFactor, 0.2, 5) && { snowFactor: r.snowFactor }), ...(report && { report }) }
+  const cams = webUrl(r.cams)
+  return { id: slug(r.id), name: text(r.name, 60), lat: r.lat, lon: r.lon, elev: r.elev, ...(inRange(r.snowFactor, 0.2, 5) && { snowFactor: r.snowFactor }), ...(report && { report }), ...(cams && { cams }) }
 }
 
 const cleanPoint = (r: Raw): Point | null => (text(r.name) && inRange(r.lat, -90, 90) && inRange(r.lon, -180, 180) ? { name: text(r.name, 60), lat: r.lat, lon: r.lon } : null)

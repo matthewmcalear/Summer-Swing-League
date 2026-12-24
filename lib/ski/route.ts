@@ -1,5 +1,13 @@
 import type { Point, Trip } from './model'
 
+type Coords = Pick<Point, 'lat' | 'lon'>
+
+/** Straight-line distance, close enough at the scale of one trip. */
+export function km(a: Coords, b: Coords): number {
+  const across = (a.lon - b.lon) * Math.cos((((a.lat + b.lat) / 2) * Math.PI) / 180)
+  return 111.2 * Math.hypot(a.lat - b.lat, across)
+}
+
 /** Where a day goes, in order: its own stops, or just the place its forecast is for. */
 export function dayStops(trip: Trip, date: string): Point[] {
   const day = trip.days.find((d) => d.date === date)

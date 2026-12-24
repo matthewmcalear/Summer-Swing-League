@@ -2,13 +2,12 @@ import https from 'node:https'
 import { rootCertificates } from 'node:tls'
 import { BC_ROOT } from './bc-root'
 import type { Place } from './config'
+import { ENSEMBLE, ENSEMBLE_MODELS, readMembers, type Daily } from './ensemble'
 import type { Member } from './math'
 import { addDays } from './season'
 
 // The live data, all free and without keys. Only the twice-daily job calls these.
 
-const ENSEMBLE = 'https://ensemble-api.open-meteo.com/v1/ensemble'
-const MODELS = ['ecmwf_ifs025_ensemble', 'ecmwf_aifs025_ensemble', 'google_weathernext2_ensemble']
 const BC_SNOW = 'https://www.env.gov.bc.ca/wsd/data_searches/snow/asws/data/SW.csv'
 const ALTO_ADIGE = 'https://mobility.api.opendatahub.com/v2/flat/MeteoStation/snow-level'
 
@@ -60,16 +59,6 @@ export interface Forecast {
   min: (number | null)[]
 }
 
-type Daily = Record<string, (number | null)[]> & { time: string[] }
-
-/** Turns one model's reply for one place into runs starting at `today`. */
-export function readMembers(daily: Daily, today: string, weight: number): Member[] {
-  const start = (daily.time as string[]).indexOf(today)
-  if (start < 0) throw new Error(`The forecast doesn't include ${today}`)
-  const keys = Object.keys(daily).filter((k) => k.startsWith('snowfall_sum'))
-  return keys.map((k) => ({ weight: weight / keys.length, before: daily[k][start - 1] ?? 0, snow: daily[k].slice(start) }))
-}
-
 const middle = (rows: (number | null)[][]) =>
   Array.from({ length: rows[0]?.length ?? 0 }, (_, d) => {
     const v = rows.flatMap((r) => (r[d] == null ? [] : [r[d]!])).sort((a, b) => a - b)
@@ -79,7 +68,7 @@ const middle = (rows: (number | null)[][]) =>
 /** Every model's runs for each place, pooled so each model counts the same. */
 export async function fetchForecasts(places: Pick<Place, 'lat' | 'lon'>[] | Place[], today: string, timezone: string, temperatures: boolean): Promise<Forecast[]> {
   const replies = await Promise.allSettled(
-    MODELS.map(async (model) => {
+    ENSEMBLE_MODELS.map(async (model) => {
       const q = new URLSearchParams({
         latitude: places.map((p) => p.lat).join(),
         longitude: places.map((p) => p.lon).join(),

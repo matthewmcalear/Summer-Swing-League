@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { trips } from './config'
 import { lineShapes, mapSteps, shareText, stepOf } from './chart'
+import { readMembers } from './ensemble'
 import { gridNormal, pastDepth, pastSnowpack } from './history'
 import { scoreRuns } from './job'
 import { learnedDepth, mapCell, projectDepth, projectSnowpack, quantiles, refitFactor, seedFresh, stepDepth, totalSnow, typical, type Member } from './math'
 import { dayIndex, indexDate, localNow, winterOf } from './season'
-import { readMembers, readSnowpack } from './sources'
+import { readSnowpack } from './sources'
 
 const member = (snow: (number | null)[], weight = 1): Member => ({ weight, snow, before: 0 })
 
@@ -36,7 +37,8 @@ describe('season days', () => {
     expect(winterOf('2027-01-02')).toBe(2026)
   })
   it('uses the date at the mountain', () => {
-    expect(localNow(new Date('2026-12-25T03:00:00Z'), 'America/Edmonton')).toEqual({ date: '2026-12-24', gone: 20 / 24 })
+    // In summer, so it holds with and without Alberta's 2026 end to clock changes.
+    expect(localNow(new Date('2026-07-01T03:00:00Z'), 'America/Edmonton')).toEqual({ date: '2026-06-30', gone: 21 / 24 })
   })
 })
 
