@@ -1,0 +1,494 @@
+'use client'
+
+import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
+import { Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, ExternalLink, Plus, Sun, Trash2, X } from 'lucide-react'
+import { addDays, daysBetween, parseImport, sortTrips, when, type Action, type Day, type Spot, type Trip } from '@/lib/ski/model'
+import { FORECAST_DAYS, ROUGH_AFTER, freshSnow, nextGoodDay, rainOn, sky, spotKey, verdict, type DayWeather } from '@/lib/ski/weather'
+import { useTrips, useTypical, useWeather, type LoginResult, type Weather } from './useSki'
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+const noop = () => () => {}
+const localToday = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const utc = (iso: string) => new Date(`${iso}T00:00:00Z`)
+const fmt = (iso: string, o: Intl.DateTimeFormatOptions) => utc(iso).toLocaleDateString('en-US', { ...o, timeZone: 'UTC' })
+const weekday = (iso: string) => fmt(iso, { weekday: 'short' })
+const monthDay = (iso: string) => fmt(iso, { month: 'short', day: 'numeric' })
+const longDay = (iso: string) => fmt(iso, { weekday: 'long', month: 'short', day: 'numeric' })
+const range = (a: string, b: string) => `${monthDay(a)} to ${a.slice(0, 7) === b.slice(0, 7) ? fmt(b, { day: 'numeric' }) : monthDay(b)}`
+const deg = (n: number) => `${Math.round(n) || 0}°`.replace('-', '−')
+const cm = (n: number) => (n > 0 && n < 1 ? '<1' : String(Math.round(n)))
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
+const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+
+const ICONS = { sun: Sun, part: CloudSun, cloud: Cloud, fog: CloudFog, rain: CloudRain, snow: CloudSnow, storm: CloudLightning }
+
+function countdown(trip: Trip, today: string) {
+  const w = when(trip, today)
+  if (w.kind === 'local') return 'Local'
+  if (w.kind === 'past') return 'Done'
+  if (w.kind === 'during') return `Day ${w.day} of ${w.of}`
+  return w.days === 1 ? 'Tomorrow' : `In ${w.days} days`
+}
+
+const daysAt = (weather: Weather | null, spot: Spot | undefined) => (weather && spot ? weather.places[spotKey(spot)] : undefined)
+
+/** Where you'll be on a date: that day's own place, else the trip's main one. */
+const spotOn = (trip: Trip, date: string) => trip.spots.find((s) => s.id === trip.days.find((d) => d.date === date)?.spot) ?? trip.spots[0]
+
+const snowSum = (days: DayWeather[] | undefined, from: string, n: number) =>
+  (days ?? []).filter((d) => d.date >= from && d.date < addDays(from, n)).reduce((a, d) => a + d.snow, 0)
+
+/** The one line that matters for a trip right now. */
+function headline(trip: Trip, weather: Weather | null, today: string): string {
+  const main = daysAt(weather, trip.spots[0])
+  if (!main) return trip.place
+  const w = when(trip, today)
+  if (w.kind === 'local') {
+    const next = nextGoodDay(main, today)
+    if (!next) return 'No fresh snow this week'
+    return `${next.date === today ? 'Today' : weekday(next.date)}: ${next.verdict.label.toLowerCase()}, ${cm(next.cm)} cm`
+  }
+  if (w.kind === 'past') return trip.place
+  if (w.kind === 'during' || w.days < FORECAST_DAYS) {
+    const from = w.kind === 'during' ? today : trip.start!
+    let sum = 0
+    for (let d = from; d <= trip.end!; d = addDays(d, 1)) sum += daysAt(weather, spotOn(trip, d))?.find((x) => x.date === d)?.snow ?? 0
+    return `${cm(sum)} cm forecast ${w.kind === 'during' ? 'from today' : 'during the trip'}`
+  }
+  return `${cm(snowSum(main, today, 7))} cm in the next 7 days`
+}
+
+// ── App ──────────────────────────────────────────────────────────────────────
+
+export default function SkiApp() {
+  const today = useSyncExternalStore(noop, localToday, () => null)
+  const { data, phase, offline, refresh, login, change } = useTrips()
+  const { weather, failed } = useWeather(data?.trips)
+  const [picked, setPicked] = useState<string | null>(null)
+  const [pasting, setPasting] = useState(false)
+  const [problem, setProblem] = useState('')
+
+  if (phase === 'login') return <Login login={login} />
+  if (!data || !today) {
+    return (
+      <div className="sk-center">
+        {phase === 'error' ? (
+          <>
+            <p>Couldn’t reach the site.</p>
+            <button className="sk-primary" onClick={() => void refresh()}>Try again</button>
+          </>
+        ) : (
+          <p>Loading…</p>
+        )}
+      </div>
+    )
+  }
+
+  const trips = sortTrips(data.trips, today)
+  const trip = trips.find((t) => t.id === picked) ?? trips[0]
+  const send = async (action: Action) => {
+    setProblem('')
+    const ok = await change(action)
+    if (!ok) setProblem('That wasn’t saved. Check your connection and try again.')
+    return ok
+  }
+
+  return (
+    <div className="sk-app">
+      <header className="sk-top">
+        <h1>Ski</h1>
+        <p className="sk-status" role="status">
+          {offline ? 'No connection. Showing the last saved plan.' : failed ? (weather ? 'Forecast not updating.' : 'Couldn’t load the forecast.') : weather ? `Forecast from ${new Date(weather.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}
+        </p>
+        <button className="sk-ghost" onClick={() => setPasting(true)}>
+          <Plus size={18} aria-hidden /> Add or update
+        </button>
+      </header>
+
+      {problem && <p className="sk-problem" role="alert">{problem}</p>}
+
+      {trip ? (
+        <div className="sk-body">
+          <nav className="sk-trips" aria-label="Trips">
+            {trips.map((t) => (
+              <button key={t.id} className="sk-trip" aria-current={t === trip ? 'true' : undefined} onClick={() => setPicked(t.id)}>
+                <span className="sk-count">{countdown(t, today)}</span>
+                <b>{t.name}</b>
+                <span className="sk-dates">{t.start && t.end ? range(t.start, t.end) : 'When it’s good'}</span>
+                <span className="sk-line">{headline(t, weather, today)}</span>
+              </button>
+            ))}
+          </nav>
+          <TripView key={trip.id} trip={trip} weather={weather} today={today} send={send} />
+        </div>
+      ) : (
+        <div className="sk-center">
+          <p>No trips yet. Paste a trip plan to start.</p>
+          <button className="sk-primary" onClick={() => setPasting(true)}>Paste a plan</button>
+        </div>
+      )}
+
+      {pasting && (
+        <PasteSheet
+          onClose={() => setPasting(false)}
+          onTrips={async (list) => {
+            const ok = await send({ type: 'import', trips: list })
+            if (ok) {
+              setPicked(list.length === 1 ? list[0].id : null)
+              setPasting(false)
+            }
+            return ok
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function Login({ login }: { login: (password: string) => Promise<LoginResult> }) {
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    const result = await login(password)
+    if (result === 'ok') return
+    setBusy(false)
+    setError(result === 'wrong' ? 'That password isn’t right.' : 'Couldn’t reach the site. Try again.')
+  }
+  return (
+    <div className="sk-center">
+      <form className="sk-login" onSubmit={submit}>
+        <h1>Ski</h1>
+        <label htmlFor="sk-password">Your site admin password, the same as for Sparx. You only enter it once on each device.</label>
+        <input id="sk-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
+        {error && <p className="sk-error" role="alert">{error}</p>}
+        <button className="sk-primary" disabled={busy || !password}>{busy ? 'Checking…' : 'Open'}</button>
+      </form>
+    </div>
+  )
+}
+
+// ── One trip ─────────────────────────────────────────────────────────────────
+
+type Tab = 'weather' | 'plan' | 'todo' | 'bookings' | 'costs'
+type Send = (action: Action) => Promise<boolean>
+
+function TripView({ trip, weather, today, send }: { trip: Trip; weather: Weather | null; today: string; send: Send }) {
+  const [tab, setTab] = useState<Tab>('weather')
+  const open = trip.todos.filter((t) => !t.done).length
+  const tabs: [Tab, string][] = [
+    ['weather', 'Weather'],
+    ...(trip.days.length ? [['plan', 'Plan'] as [Tab, string]] : []),
+    ['todo', open ? `To do (${open})` : 'To do'],
+    ...(trip.bookings.length || trip.tips.length || trip.links.length ? [['bookings', 'Details'] as [Tab, string]] : []),
+    ...(trip.costs.length ? [['costs', 'Costs'] as [Tab, string]] : []),
+  ]
+  return (
+    <section className="sk-main" aria-label={trip.name}>
+      <div className="sk-head">
+        <h2>{trip.place || trip.name}</h2>
+        {trip.summary && <p>{trip.summary}</p>}
+      </div>
+      <div className="sk-tabs" role="tablist">
+        {tabs.map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>
+        ))}
+      </div>
+      <div className="sk-panel" role="tabpanel">
+        {tab === 'weather' && <WeatherTab trip={trip} weather={weather} today={today} />}
+        {tab === 'plan' && <PlanTab trip={trip} weather={weather} today={today} />}
+        {tab === 'todo' && <TodoTab trip={trip} today={today} send={send} />}
+        {tab === 'bookings' && <DetailsTab trip={trip} />}
+        {tab === 'costs' && <CostsTab trip={trip} />}
+      </div>
+    </section>
+  )
+}
+
+function WeatherTab({ trip, weather, today }: { trip: Trip; weather: Weather | null; today: string }) {
+  const w = when(trip, today)
+  const inReach = w.kind === 'during' || (w.kind === 'before' && w.days < FORECAST_DAYS)
+  const typical = useTypical(trip)
+  const [spotId, setSpotId] = useState<string | null>(null)
+  const spot = trip.spots.find((s) => s.id === spotId)
+
+  if (!weather) return <p className="sk-empty">Loading the forecast…</p>
+
+  // The trip's own days, each at the place you'll be; or one place from today on.
+  const follow = !spot && inReach
+  const from = follow && trip.start! > today ? trip.start! : today
+  const count = follow ? Math.min(daysBetween(from, trip.end!) + 1, FORECAST_DAYS) : 10
+  const place = spot ?? trip.spots[0]
+  const cells = Array.from({ length: count }, (_, i) => {
+    const date = addDays(from, i)
+    const at = follow ? spotOn(trip, date) : place
+    return { date, at, days: daysAt(weather, at) }
+  })
+  const top = Math.max(20, ...cells.map((c) => c.days?.find((d) => d.date === c.date)?.snow ?? 0))
+  const good = w.kind === 'local' ? nextGoodDay(daysAt(weather, trip.spots[0]) ?? [], today) : null
+  const todayVerdict = w.kind === 'local' ? verdict(daysAt(weather, trip.spots[0]) ?? [], today) : null
+
+  return (
+    <>
+      {w.kind === 'local' && (
+        <p className="sk-call">
+          <b>{good ? (good.date === today ? 'Go today' : `Best bet: ${longDay(good.date)}`) : 'Nothing worth the drive this week'}</b>
+          <span>
+            {todayVerdict && `Today: ${todayVerdict.label.toLowerCase()}. `}
+            {good ? `${cm(good.cm)} cm of fresh snow by then.` : 'No day in the next week has 5 cm or more of fresh snow.'}
+          </span>
+        </p>
+      )}
+      {w.kind === 'before' && !inReach && (
+        <p className="sk-call">
+          <b>The trip forecast starts {monthDay(addDays(trip.start!, 1 - FORECAST_DAYS))}</b>
+          <span>
+            Until then, this is the mountain over the next 10 days.
+            {typical && ` Over the last ${typical.winters} winters, ${range(trip.start!, trip.end!)} brought about ${cm(typical.snow)} cm of new snow (${cm(typical.snowLow)} to ${cm(typical.snowHigh)}), with days near ${deg(typical.max)} and nights near ${deg(typical.min)}.`}
+          </span>
+        </p>
+      )}
+
+      {(trip.spots.length > 1 || inReach) && (
+        <div className="sk-spots" role="group" aria-label="Forecast for">
+          {inReach && <button aria-pressed={!spot} onClick={() => setSpotId(null)}>Where I’ll be</button>}
+          {trip.spots.map((s) => (
+            <button key={s.id} aria-pressed={inReach ? spot === s : place === s} onClick={() => setSpotId(s.id)}>{s.name}</button>
+          ))}
+        </div>
+      )}
+
+      <ol className="sk-days">
+        {cells.map(({ date, at, days }) => (
+          <DayCell key={date} date={date} today={today} days={days} top={top} place={follow ? at.name : undefined} rough={daysBetween(today, date) > ROUGH_AFTER} />
+        ))}
+      </ol>
+      <p className="sk-foot">
+        {follow ? 'Each day is for where you’ll be, at skiing height.' : `${place.name} at ${place.elev.toLocaleString('en-US')} m.`} Faded days are more than a week out and will change.
+        {trip.spots.filter((s) => s.report && (follow || s === place)).map((s) => (
+          <a key={s.id} href={s.report} target="_blank" rel="noreferrer">{s.name} snow report <ExternalLink size={13} aria-hidden /></a>
+        ))}
+      </p>
+    </>
+  )
+}
+
+function DayCell({ date, today, days, top, place, rough }: { date: string; today: string; days?: DayWeather[]; top: number; place?: string; rough: boolean }) {
+  const day = days?.find((d) => d.date === date)
+  const name = date === today ? 'Today' : weekday(date)
+  if (!day || !days) {
+    return (
+      <li className="sk-day sk-none">
+        <span className="sk-dow">{name}<small>{monthDay(date)}</small></span>
+        <span className="sk-place">{place}</span>
+        <span className="sk-later">No forecast yet</span>
+      </li>
+    )
+  }
+  const v = verdict(days, date)!
+  const s = sky(day.code)
+  const Icon = ICONS[s.icon]
+  const rain = rainOn(day)
+  return (
+    <li className={`sk-day${rough ? ' sk-rough' : ''}`}>
+      <span className="sk-dow">{name}<small>{monthDay(date)}</small></span>
+      {place && <span className="sk-place">{place}</span>}
+      <span className="sk-sky" title={s.label}><Icon size={26} aria-label={s.label} /></span>
+      <span className="sk-temp"><b>{deg(day.max)}</b> {deg(day.min)}</span>
+      <span className="sk-bar" aria-hidden><i style={{ height: `${Math.max(day.snow > 0 ? 4 : 0, (day.snow / top) * 100)}%` }} /></span>
+      <span className="sk-snow"><b>{cm(day.snow)}</b> cm{rain >= 0.5 && <em>{Math.round(rain)} mm rain</em>}</span>
+      <span className={`sk-tag sk-${v.tone}`}>{v.label}</span>
+      <span className="sk-wind">{Math.round(day.gust)} km/h gusts</span>
+    </li>
+  )
+}
+
+function PlanTab({ trip, weather, today }: { trip: Trip; weather: Weather | null; today: string }) {
+  const first = trip.days.find((d) => d.date === today) ?? trip.days[0]
+  const [date, setDate] = useState(first.date)
+  const day = trip.days.find((d) => d.date === date) ?? first
+  return (
+    <div className="sk-plan">
+      <div className="sk-dates-row" role="group" aria-label="Day">
+        {trip.days.map((d) => (
+          <button key={d.date} aria-pressed={d === day} className={d.ski ? 'sk-is-ski' : ''} onClick={() => setDate(d.date)}>
+            <small>{d.date === today ? 'Today' : weekday(d.date)}</small>
+            <b>{fmt(d.date, { day: 'numeric' })}</b>
+            <span>{d.title}</span>
+          </button>
+        ))}
+      </div>
+      <PlanDay trip={trip} day={day} weather={weather} />
+    </div>
+  )
+}
+
+function PlanDay({ trip, day, weather }: { trip: Trip; day: Day; weather: Weather | null }) {
+  const at = spotOn(trip, day.date)
+  const days = daysAt(weather, at)
+  const w = days?.find((d) => d.date === day.date)
+  const fresh = days ? freshSnow(days, day.date) : null
+  return (
+    <article className="sk-planday">
+      <h3>{day.title}</h3>
+      <p className="sk-sub">{longDay(day.date)}{day.ski ? ', ski day' : ''}</p>
+      {w && fresh && (
+        <p className="sk-mini">
+          <b>{at.name}:</b> {sky(w.code).label.toLowerCase()}, {deg(w.min)} to {deg(w.max)}, {cm(w.snow)} cm of new snow{w.freezing != null && day.ski ? `, freezing level ${(Math.round(w.freezing / 50) * 50).toLocaleString('en-US')} m` : ''}
+        </p>
+      )}
+      <p className="sk-text">{day.text}</p>
+      {day.sleep && <p className="sk-text"><b>Sleep:</b> {day.sleep}</p>}
+      <Links links={day.links} />
+    </article>
+  )
+}
+
+function TodoTab({ trip, today, send }: { trip: Trip; today: string; send: Send }) {
+  const [value, setValue] = useState('')
+  const todos = [...trip.todos].sort((a, b) => Number(a.done) - Number(b.done) || (a.due ?? '9').localeCompare(b.due ?? '9'))
+  const add = async (e: FormEvent) => {
+    e.preventDefault()
+    const t = value.trim()
+    if (!t) return
+    setValue('')
+    if (!(await send({ type: 'addTodo', tripId: trip.id, id: newId(), text: t }))) setValue(t)
+  }
+  return (
+    <>
+      <form className="sk-add" onSubmit={add}>
+        <input aria-label="New to-do" placeholder="Add a to-do" maxLength={300} value={value} onChange={(e) => setValue(e.target.value)} />
+        <button className="sk-primary" disabled={!value.trim()}>Add</button>
+      </form>
+      {todos.length === 0 && <p className="sk-empty">Nothing to do yet.</p>}
+      <ul className="sk-todos">
+        {todos.map((t) => (
+          <li key={t.id} className={t.done ? 'sk-done' : ''}>
+            <button className="sk-check" role="checkbox" aria-checked={t.done} onClick={() => void send({ type: 'setTodo', tripId: trip.id, id: t.id, done: !t.done })}>
+              <i aria-hidden>{t.done && <Check size={16} strokeWidth={3} />}</i>
+              <span>
+                {t.text}
+                {t.due && !t.done && <small className={t.due < today ? 'sk-late' : ''}>{t.due < today ? 'Was due' : 'By'} {monthDay(t.due)}</small>}
+              </span>
+            </button>
+            {t.mine && (
+              <button className="sk-icon" aria-label={`Delete: ${t.text}`} onClick={() => void send({ type: 'removeTodo', tripId: trip.id, id: t.id })}>
+                <Trash2 size={17} aria-hidden />
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+function DetailsTab({ trip }: { trip: Trip }) {
+  return (
+    <div className="sk-details">
+      {trip.bookings.map((b) => (
+        <div key={b.label}>
+          <h3>{b.label} <span className={`sk-tag ${b.booked ? 'sk-good' : 'sk-fair'}`}>{b.booked ? 'Booked' : 'Not booked'}</span></h3>
+          <p>{b.detail}</p>
+        </div>
+      ))}
+      {trip.tips.map((t) => (
+        <div key={t.label}>
+          <h3>{t.label}</h3>
+          <p>{t.detail}</p>
+        </div>
+      ))}
+      <Links links={trip.links} />
+    </div>
+  )
+}
+
+function CostsTab({ trip }: { trip: Trip }) {
+  return (
+    <table className="sk-costs">
+      <thead><tr><th>Item</th><th>{trip.currency ?? 'CA$'}</th><th>Status</th></tr></thead>
+      <tbody>
+        {trip.costs.map((c) => (
+          <tr key={c.label}><td>{c.label}</td><td>{c.amount}</td><td>{c.paid ? 'Paid' : 'To pay'}</td></tr>
+        ))}
+      </tbody>
+      {trip.total && <tfoot><tr><td>Total</td><td>{trip.total}</td><td /></tr></tfoot>}
+    </table>
+  )
+}
+
+function Links({ links }: { links: { label: string; url: string }[] }) {
+  if (links.length === 0) return null
+  return (
+    <p className="sk-links">
+      {links.map((l) => (
+        <a key={l.url + l.label} href={l.url} target="_blank" rel="noreferrer">{l.label} <ExternalLink size={14} aria-hidden /></a>
+      ))}
+    </p>
+  )
+}
+
+// ── Pasting a plan ───────────────────────────────────────────────────────────
+
+const ASK = `Turn this trip into JSON for my ski page. Reply with one JSON block only, using this shape. Leave out anything you don't know, and don't invent details.
+{"trips":[{"id":"short-id","name":"Short name","place":"Resort, region","start":"YYYY-MM-DD","end":"YYYY-MM-DD","summary":"One or two sentences",
+"spots":[{"id":"hill","name":"Resort","lat":0.0,"lon":0.0,"elev":2000,"report":"https://snow-report"}],
+"days":[{"date":"YYYY-MM-DD","title":"Short title","text":"The plan","sleep":"Hotel","spot":"hill","ski":true,"links":[{"label":"Map","url":"https://"}]}],
+"bookings":[{"label":"Flights","detail":"Details","booked":true}],
+"todos":[{"id":"short-id","text":"What to do","due":"YYYY-MM-DD"}],
+"costs":[{"label":"Hotel","amount":"500","paid":false}],"total":"2,000","currency":"CA$",
+"tips":[{"label":"Lift pass","detail":"Good to know"}],"links":[{"label":"Resort site","url":"https://"}]}]}
+"elev" is the mid-mountain height in metres. "spots" needs at least one place.`
+
+function PasteSheet({ onClose, onTrips }: { onClose: () => void; onTrips: (trips: Trip[]) => Promise<boolean> }) {
+  const [value, setValue] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState<ReactNode>(null)
+  const result = value.trim() ? parseImport(value) : null
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!result) return
+    if (!result.ok) return setError(result.error)
+    setBusy(true)
+    setError('')
+    if (!(await onTrips(result.trips))) {
+      setBusy(false)
+      setError('That wasn’t saved. Check your connection and try again.')
+    }
+  }
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(ASK)
+      setCopied('Copied. Paste it into the chat about your trip, then paste the answer here.')
+    } catch {
+      setCopied('Your browser blocked copying.')
+    }
+  }
+
+  return (
+    <div className="sk-shade" onClick={(e) => e.target === e.currentTarget && onClose()} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <form className="sk-sheet" role="dialog" aria-modal="true" aria-labelledby="sk-paste-title" onSubmit={submit}>
+        <div className="sk-sheet-head">
+          <h2 id="sk-paste-title">Add or update a trip</h2>
+          <button type="button" className="sk-icon" aria-label="Close" onClick={onClose}><X size={20} aria-hidden /></button>
+        </div>
+        <p>Planned it in another Claude chat? Copy this request, send it there, and paste the answer below.</p>
+        <button type="button" className="sk-ghost" onClick={() => void copy()}>Copy the request</button>
+        {copied && <p role="status">{copied}</p>}
+        <textarea aria-label="Trip plan" placeholder="Paste the trip plan here" value={value} onChange={(e) => { setValue(e.target.value); setError('') }} autoFocus />
+        {result?.ok && <p>Found: {result.trips.map((t) => t.name).join(', ')}. A trip you already have is updated, and your ticked to-dos stay.</p>}
+        {error && <p className="sk-error" role="alert">{error}</p>}
+        <button className="sk-primary" disabled={!result || busy}>{busy ? 'Saving…' : result?.ok ? `Save ${plural(result.trips.length, 'trip')}` : 'Save'}</button>
+      </form>
+    </div>
+  )
+}

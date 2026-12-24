@@ -1,0 +1,227 @@
+// Mountain forecasts from Open-Meteo (free, no key), read by the browser so the
+// last one stays on the phone for when there's no signal. Only coordinates are sent.
+
+import { addDays, type Spot } from './model'
+
+export interface DayWeather {
+  date: string
+  code: number
+  /** °C at the spot's height. */
+  max: number
+  min: number
+  /** New snow, cm. */
+  snow: number
+  /** Rain, mm. */
+  rain: number
+  /** Strongest gust, km/h. */
+  gust: number
+  /** Height (m) where it's 0 °C at midday. */
+  freezing: number | null
+}
+
+export interface Forecast {
+  days: DayWeather[]
+  fetchedAt: number
+}
+
+/** What the same dates looked like in earlier winters. */
+export interface Typical {
+  winters: number
+  /** Average new snow over the whole stay, cm. */
+  snow: number
+  snowLow: number
+  snowHigh: number
+  max: number
+  min: number
+}
+
+/** Open-Meteo's longest forecast, today included. */
+export const FORECAST_DAYS = 16
+/** Days ahead after which a forecast is only a rough guide. */
+export const ROUGH_AFTER = 6
+/** Earlier days, so fresh snow and refrozen rain can be judged. */
+const PAST_DAYS = 3
+
+const FORECAST = 'https://api.open-meteo.com/v1/forecast'
+const ARCHIVE = 'https://archive-api.open-meteo.com/v1/archive'
+
+export function forecastUrl(spots: Spot[]): string {
+  const q = new URLSearchParams({
+    latitude: spots.map((s) => s.lat).join(','),
+    longitude: spots.map((s) => s.lon).join(','),
+    elevation: spots.map((s) => s.elev).join(','),
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,rain_sum,showers_sum,wind_gusts_10m_max',
+    hourly: 'freezing_level_height',
+    timezone: 'auto',
+    forecast_days: String(FORECAST_DAYS),
+    past_days: String(PAST_DAYS),
+  })
+  return `${FORECAST}?${q}`
+}
+
+interface Reply {
+  daily: Record<string, (number | null)[]> & { time: string[] }
+  hourly?: { time: string[]; freezing_level_height?: (number | null)[] }
+}
+
+export function readForecast(reply: Reply, snowFactor = 1): DayWeather[] {
+  const d = reply.daily
+  const freezing = new Map((reply.hourly?.time ?? []).map((t, i) => [t, reply.hourly?.freezing_level_height?.[i] ?? null]))
+  // Snowfall can be null on the last day; a day without temperatures is no use.
+  return (d.time as string[]).flatMap((date, i) => {
+    const max = d.temperature_2m_max[i]
+    const min = d.temperature_2m_min[i]
+    if (max == null || min == null) return []
+    return [
+      {
+        date,
+        code: d.weather_code[i] ?? 3,
+        max,
+        min,
+        snow: (d.snowfall_sum[i] ?? 0) * snowFactor,
+        rain: (d.rain_sum[i] ?? 0) + (d.showers_sum?.[i] ?? 0),
+        gust: d.wind_gusts_10m_max[i] ?? 0,
+        freezing: freezing.get(`${date}T12:00`) ?? null,
+      },
+    ]
+  })
+}
+
+export async function fetchForecasts(spots: Spot[]): Promise<Map<string, DayWeather[]>> {
+  const res = await fetch(forecastUrl(spots))
+  if (!res.ok) throw new Error(`Forecast: HTTP ${res.status}`)
+  const body = (await res.json()) as Reply | Reply[]
+  const replies = Array.isArray(body) ? body : [body]
+  return new Map(spots.map((s, i) => [spotKey(s), readForecast(replies[i], s.snowFactor)]))
+}
+
+/** Two trips can share a place; the same place and height is one forecast. */
+export const spotKey = (s: Spot) => `${s.lat},${s.lon},${s.elev},${s.snowFactor ?? 1}`
+
+// ── Earlier winters ──────────────────────────────────────────────────────────
+
+const WINTERS = 8
+
+/** The same dates `back` years earlier (Feb 29 falls back to Feb 28). */
+export function yearsBack(date: string, back: number): string {
+  const [y, m, d] = date.split('-').map(Number)
+  const last = new Date(Date.UTC(y - back, m, 0)).getUTCDate()
+  return `${y - back}-${String(m).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`
+}
+
+const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length
+
+export function summarizeWinters(winters: Reply['daily'][], snowFactor = 1): Typical | null {
+  const nums = (xs: (number | null)[] | undefined) => (xs ?? []).filter((x): x is number => x != null)
+  const good = winters.filter((w) => nums(w.temperature_2m_max).length > 0)
+  if (good.length === 0) return null
+  const snow = good.map((w) => nums(w.snowfall_sum).reduce((a, b) => a + b, 0) * snowFactor)
+  return {
+    winters: good.length,
+    snow: mean(snow),
+    snowLow: Math.min(...snow),
+    snowHigh: Math.max(...snow),
+    max: mean(good.flatMap((w) => nums(w.temperature_2m_max))),
+    min: mean(good.flatMap((w) => nums(w.temperature_2m_min))),
+  }
+}
+
+export async function fetchTypical(spot: Spot, start: string, end: string): Promise<Typical | null> {
+  const winters = await Promise.all(
+    Array.from({ length: WINTERS }, async (_, i) => {
+      const q = new URLSearchParams({
+        latitude: String(spot.lat),
+        longitude: String(spot.lon),
+        elevation: String(spot.elev),
+        start_date: yearsBack(start, i + 1),
+        end_date: yearsBack(end, i + 1),
+        daily: 'snowfall_sum,temperature_2m_max,temperature_2m_min',
+        timezone: 'auto',
+      })
+      const res = await fetch(`${ARCHIVE}?${q}`)
+      if (!res.ok) throw new Error(`Past winters: HTTP ${res.status}`)
+      return ((await res.json()) as Reply).daily
+    }),
+  )
+  return summarizeWinters(winters, spot.snowFactor)
+}
+
+// ── What a day is like for skiing ────────────────────────────────────────────
+
+export type Tone = 'great' | 'good' | 'fair' | 'poor'
+
+export interface Verdict {
+  tone: Tone
+  label: string
+}
+
+const RAIN_MM = 2
+const FRESH_GREAT = 15
+const FRESH_GOOD = 5
+const WINDY = 80
+const BITTER = -22
+
+const FREEZING_RAIN = [56, 57, 66, 67]
+
+/** Rain worth mentioning, mm. Models list a little "rain" on days far below freezing; that falls as snow. */
+export const rainOn = (d: DayWeather) => (d.max > 0.5 || FREEZING_RAIN.includes(d.code) ? d.rain : 0)
+
+/**
+ * Fresh snow on the ground for `date`: that day's and the two days before,
+ * counting only what fell after the last rain. `rained` says there was some.
+ */
+export function freshSnow(days: DayWeather[], date: string): { cm: number; rained: boolean } {
+  let cm = 0
+  for (let back = 0; back <= 2; back++) {
+    const day = days.find((d) => d.date === addDays(date, -back))
+    if (!day) continue
+    if (rainOn(day) >= RAIN_MM) return { cm, rained: true }
+    cm += day.snow
+  }
+  return { cm, rained: false }
+}
+
+export function verdict(days: DayWeather[], date: string): Verdict | null {
+  const day = days.find((d) => d.date === date)
+  if (!day) return null
+  if (rainOn(day) >= RAIN_MM) return { tone: 'poor', label: 'Rain' }
+  const fresh = freshSnow(days, date)
+  const cm = Math.round(fresh.cm) // judged as shown
+  const { rained } = fresh
+  if (rained && cm < FRESH_GOOD) return day.max > 1 ? { tone: 'fair', label: 'Slushy' } : { tone: 'poor', label: 'Icy after rain' }
+  if (day.gust >= WINDY) return { tone: 'fair', label: 'Very windy' }
+  if (day.max <= BITTER) return { tone: 'fair', label: 'Bitterly cold' }
+  if (cm >= FRESH_GREAT) return { tone: 'great', label: 'Powder' }
+  if (cm >= FRESH_GOOD) return { tone: 'good', label: 'Fresh snow' }
+  if (day.max > 4) return { tone: 'fair', label: 'Soft and warm' }
+  return day.code <= 2 ? { tone: 'good', label: 'Clear' } : { tone: 'fair', label: cm > 0 ? 'A little snow' : 'No new snow' }
+}
+
+const ORDER: Tone[] = ['great', 'good', 'fair', 'poor']
+
+/**
+ * The day to go to a local hill: the first with fresh snow from today on, while
+ * the forecast is still worth trusting. Null when none qualifies.
+ */
+export function nextGoodDay(days: DayWeather[], today: string): { date: string; verdict: Verdict; cm: number } | null {
+  let best: { date: string; verdict: Verdict; cm: number } | null = null
+  for (let i = 0; i <= ROUGH_AFTER; i++) {
+    const date = addDays(today, i)
+    const v = verdict(days, date)
+    const { cm } = freshSnow(days, date)
+    if (!v || Math.round(cm) < FRESH_GOOD || (v.tone !== 'great' && v.tone !== 'good')) continue
+    if (!best || ORDER.indexOf(v.tone) < ORDER.indexOf(best.verdict.tone)) best = { date, verdict: v, cm }
+  }
+  return best
+}
+
+export function sky(code: number): { label: string; icon: 'sun' | 'part' | 'cloud' | 'fog' | 'rain' | 'snow' | 'storm' } {
+  if (code === 0) return { label: 'Clear', icon: 'sun' }
+  if (code <= 2) return { label: 'Some cloud', icon: 'part' }
+  if (code === 3) return { label: 'Cloudy', icon: 'cloud' }
+  if (code <= 48) return { label: 'Fog', icon: 'fog' }
+  if (FREEZING_RAIN.includes(code)) return { label: 'Freezing rain', icon: 'rain' }
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return { label: 'Snow', icon: 'snow' }
+  if (code >= 95) return { label: 'Thunderstorm', icon: 'storm' }
+  return { label: 'Rain', icon: 'rain' }
+}

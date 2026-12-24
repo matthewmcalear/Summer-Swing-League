@@ -49,8 +49,8 @@ export default function BottomNav() {
   // The Dan's Birthday event pages are an immersive sub-app with their own
   // sticky bars — hide the global bottom nav there so they don't collide.
   if (pathname.startsWith('/dans-bday')) return null
-  // PolyDan (/polydan) and Yeti lines (/yeti) have their own bottom tabs; Sparx (/sparx) is one page.
-  if (pathname.startsWith('/polydan') || pathname.startsWith('/yeti') || pathname.startsWith('/sparx')) return null
+  // PolyDan (/polydan) and Yeti lines (/yeti) have their own bottom tabs; Sparx (/sparx) and Ski (/ski) have none.
+  if (pathname.startsWith('/polydan') || pathname.startsWith('/yeti') || pathname.startsWith('/sparx') || pathname.startsWith('/ski')) return null
 
   const isActive = (href: string) =>
     href === '/' ? pathname === '/' : pathname.startsWith(href)

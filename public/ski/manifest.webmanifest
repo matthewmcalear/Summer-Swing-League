@@ -1,0 +1,14 @@
+{
+  "name": "Ski",
+  "short_name": "Ski",
+  "description": "Ski trips and mountain weather.",
+  "start_url": "/ski",
+  "scope": "/ski",
+  "display": "standalone",
+  "background_color": "#12344d",
+  "theme_color": "#12344d",
+  "icons": [
+    { "src": "/ski/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/ski/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

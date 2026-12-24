@@ -1,0 +1,163 @@
+/* Ski (/ski): trips and mountain weather. Scoped to .ski; dark follows the
+   site's .dark class. Phones scroll one column; wide screens fit in the window. */
+
+.ski {
+  --bg: #eef3f7; --card: #ffffff; --ink: #10222f; --ink2: #4a5d6b; --line: #d5dfe7; --press: #e2ebf2;
+  --deep: #12344d; --accent: #c8371f; --link: #165a92; --snow: #4a94cf; --track: #e6eef4;
+  --great: #134f86; --great-ink: #fff; --good: #d3e8f8; --good-ink: #0f426e; --fair: #e7ebee; --fair-ink: #3d4c57; --poor: #fbdcd5; --poor-ink: #8c2412;
+  min-height: 100dvh; color: var(--ink); font: 500 16px/1.45 var(--font-ski), system-ui, sans-serif; -webkit-tap-highlight-color: transparent;
+}
+.dark .ski {
+  --bg: #0b1721; --card: #132431; --ink: #e8f0f6; --ink2: #a5b8c6; --line: #263b4b; --press: #1c3242;
+  --accent: #ff7c66; --link: #8fc5f4; --snow: #5fa9e2; --track: #1c3140;
+  --great: #8fc5f4; --great-ink: #0b1f30; --good: #1d4360; --good-ink: #cfe7fb; --fair: #263743; --fair-ink: #c3d0d9; --poor: #55271f; --poor-ink: #ffc9be;
+  color-scheme: dark;
+}
+body:has(.ski) { background: #eef3f7; }
+.dark body:has(.ski) { background: #0b1721; }
+body:has(.ski) main { max-width: none; padding: 0; }
+.page-enter:has(.ski) { animation: none; }
+
+.ski :is(h1, h2, h3) { font-family: var(--font-ski-display), sans-serif; font-weight: 700; letter-spacing: 0; line-height: 1.1; color: inherit; margin: 0; }
+.ski p { margin: 0; }
+.ski button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+.ski button:disabled { cursor: default; opacity: .5; }
+.ski :is(button, a, input, textarea):focus-visible { outline: 3px solid var(--snow); outline-offset: 2px; }
+.ski a { color: var(--link); text-underline-offset: 3px; }
+.ski small { font-size: 13px; }
+.ski :is(input, textarea) { width: 100%; padding: 11px 13px; font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+
+.sk-primary, .sk-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 10px; font-weight: 600 !important; white-space: nowrap; }
+.sk-primary { background: var(--deep); color: #fff !important; }
+.dark .sk-primary { background: #8fc5f4; color: #0b1f30 !important; }
+.sk-ghost { border: 1px solid var(--line); background: var(--card); }
+.sk-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; color: var(--ink2) !important; flex: none; }
+.sk-error, .sk-late { color: var(--accent); }
+.sk-center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; min-height: 70dvh; padding: 24px; text-align: center; }
+.sk-login { display: grid; gap: 12px; width: 100%; max-width: 340px; }
+.sk-login h1 { font-size: 40px; }
+.sk-login label { color: var(--ink2); }
+
+/* Header */
+.sk-top { display: flex; align-items: center; gap: 14px; padding: calc(env(safe-area-inset-top) + 12px) 16px 12px; background: var(--deep); color: #fff; }
+.sk-top h1 { font-size: 30px; }
+.sk-status { flex: 1; min-width: 0; font-size: 14px; line-height: 1.25; color: #cfe0ec; }
+.sk-top .sk-ghost { background: transparent; border-color: rgba(255, 255, 255, .4); color: #fff; }
+.sk-problem { padding: 10px 16px; background: var(--poor); color: var(--poor-ink); }
+
+/* Trips */
+.sk-body { padding: 14px 16px 32px; max-width: 1480px; margin: 0 auto; }
+.sk-trips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+.sk-trip { display: grid; align-content: start; gap: 2px; padding: 12px 14px; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.sk-trip b { font: 700 23px/1.1 var(--font-ski-display), sans-serif; }
+.sk-count { font-size: 14px; font-weight: 600; color: var(--accent); }
+.sk-dates { font-size: 14px; color: var(--ink2); }
+.sk-line { margin-top: 4px; font-size: 14px; line-height: 1.3; }
+.sk-trip[aria-current] { background: var(--deep); border-color: var(--deep); color: #fff; }
+.sk-trip[aria-current] :is(.sk-count, .sk-dates) { color: #cfe0ec; }
+.dark .sk-trip[aria-current] { border-color: var(--snow); }
+
+/* One trip */
+.sk-main { min-width: 0; }
+.sk-head h2 { font-size: 30px; }
+.sk-head p { margin-top: 4px; max-width: 90ch; color: var(--ink2); }
+.sk-tabs { display: flex; gap: 4px; margin: 12px 0 14px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+.sk-tabs button { min-height: 44px; padding: 0 clamp(6px, 2vw, 12px); font-weight: 600; color: var(--ink2); white-space: nowrap; border-bottom: 3px solid transparent; }
+.sk-tabs [aria-selected='true'] { color: var(--ink); border-color: var(--accent); }
+.sk-call { display: grid; gap: 2px; margin-bottom: 14px !important; }
+.sk-call b { font: 700 24px/1.15 var(--font-ski-display), sans-serif; }
+.sk-call span { max-width: 95ch; color: var(--ink2); }
+.sk-spots { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.sk-spots button { min-height: 40px; padding: 0 13px; font-size: 15px; background: var(--card); border: 1px solid var(--line); border-radius: 99px; }
+.sk-spots [aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+
+/* Forecast: rows on a phone, columns on a wide screen */
+.sk-days { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sk-day { display: grid; grid-template-columns: 62px 30px 74px minmax(0, 1fr) auto; grid-template-areas: 'dow sky temp snow tag' 'dow place place wind wind'; align-items: center; gap: 2px 10px; padding: 9px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.sk-dow { grid-area: dow; font-weight: 600; line-height: 1.2; }
+.sk-dow small { display: block; font-weight: 500; color: var(--ink2); }
+.sk-place { grid-area: place; font-size: 14px; color: var(--ink2); }
+.sk-sky { grid-area: sky; }
+.sk-temp { grid-area: temp; color: var(--ink2); white-space: nowrap; }
+.sk-temp b { font-size: 18px; font-weight: 600; color: var(--ink); }
+.sk-bar { display: none; }
+.sk-snow { grid-area: snow; line-height: 1.2; font-size: 14px; }
+.sk-snow b { font: 700 21px/1 var(--font-ski-display), sans-serif; }
+.sk-snow em { display: block; font-style: normal; color: var(--accent); }
+.sk-wind { grid-area: wind; justify-self: end; font-size: 13px; color: var(--ink2); }
+.sk-tag { grid-area: tag; justify-self: end; display: inline-block; padding: 4px 9px; font: 600 13px/1.2 var(--font-ski), sans-serif; border-radius: 99px; text-align: center; }
+.sk-great { background: var(--great); color: var(--great-ink); }
+.sk-good { background: var(--good); color: var(--good-ink); }
+.sk-fair { background: var(--fair); color: var(--fair-ink); }
+.sk-poor { background: var(--poor); color: var(--poor-ink); }
+.sk-rough { border-style: dashed; background: transparent; }
+.sk-rough :is(.sk-sky, .sk-bar) { opacity: .55; }
+.sk-later { grid-area: snow / snow / tag / tag; color: var(--ink2); }
+.sk-foot { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 12px !important; font-size: 14px; color: var(--ink2); }
+.sk-foot a, .sk-links a { display: inline-flex; align-items: center; gap: 4px; }
+.sk-empty { padding: 20px 0; color: var(--ink2); }
+
+/* Plan */
+.sk-dates-row { display: flex; gap: 8px; overflow-x: auto; padding: 3px 3px 10px; margin: -3px; scroll-snap-type: x proximity; }
+.sk-dates-row button { display: grid; align-content: start; flex: 1 0 104px; min-width: 0; padding: 9px 11px; text-align: left; background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--line); border-radius: 10px; scroll-snap-align: start; }
+.sk-dates-row .sk-is-ski { border-top-color: var(--snow); }
+.sk-dates-row small { color: var(--ink2); }
+.sk-dates-row b { font: 700 26px/1.05 var(--font-ski-display), sans-serif; }
+.sk-dates-row span { font-size: 13.5px; line-height: 1.25; }
+.sk-dates-row [aria-pressed='true'] { background: var(--good); color: var(--good-ink); border-color: var(--snow); }
+.sk-dates-row [aria-pressed='true'] small { color: inherit; }
+.sk-planday { margin-top: 10px; padding: 18px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.sk-planday h3 { font-size: 27px; }
+.sk-sub { color: var(--ink2); }
+.sk-mini { margin: 12px 0 0 !important; padding: 10px 12px; background: var(--track); border-radius: 10px; }
+.sk-text { margin-top: 12px !important; max-width: 85ch; white-space: pre-line; }
+.sk-links { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 8px !important; }
+.sk-links a { min-height: 44px; font-weight: 600; }
+
+/* To do */
+.sk-add { display: flex; gap: 8px; max-width: 640px; margin-bottom: 12px; }
+.sk-todos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 6px 14px; margin: 0; padding: 0; list-style: none; }
+.sk-todos li { display: flex; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.sk-check { display: flex; align-items: flex-start; gap: 12px; flex: 1; min-width: 0; min-height: 50px; padding: 12px 14px; text-align: left; }
+.sk-check i { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border: 2px solid var(--ink2); border-radius: 7px; }
+.sk-check[aria-checked='true'] i { background: var(--deep); border-color: var(--deep); color: #fff; }
+.sk-check small { display: block; color: var(--ink2); }
+.sk-check small.sk-late { color: var(--accent); }
+.sk-done span { color: var(--ink2); text-decoration: line-through; }
+
+/* Details, costs */
+.sk-details { columns: 340px; column-gap: 32px; }
+.sk-details > * { break-inside: avoid; padding-bottom: 16px; }
+.sk-details h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 20px; }
+.sk-details p { margin-top: 3px; }
+.sk-costs { width: 100%; max-width: 720px; border-collapse: collapse; }
+.sk-costs :is(th, td) { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--line); }
+.sk-costs :is(th, td):nth-child(2) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sk-costs th { font-size: 14px; font-weight: 600; color: var(--ink2); }
+.sk-costs tfoot td { font-weight: 600; border-bottom: 0; border-top: 2px solid var(--ink); }
+
+/* Paste a plan */
+.sk-shade { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(6, 16, 24, .6); }
+.sk-sheet { display: grid; gap: 12px; justify-items: start; width: 100%; max-width: 560px; max-height: 100%; overflow-y: auto; padding: 18px 20px 20px; background: var(--card); border-radius: 16px; }
+.sk-sheet-head { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+.sk-sheet h2 { font-size: 26px; }
+.sk-sheet textarea { height: 170px; resize: none; font-size: 16px; }
+
+@media (min-width: 900px) {
+  .sk-app { display: flex; flex-direction: column; height: 100dvh; min-height: 560px; }
+  .sk-top { padding-inline: 24px; }
+  .sk-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 24px; width: 100%; padding: 18px 24px; }
+  .sk-trips { grid-template-columns: minmax(0, 1fr); align-content: start; margin: 0; min-height: 0; overflow-y: auto; }
+  .sk-main { display: flex; flex-direction: column; min-height: 0; }
+  .sk-panel { flex: 1; min-height: 0; overflow-y: auto; padding: 3px; margin: -3px; }
+  .sk-days { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+  .sk-day { grid-template: none; grid-auto-flow: row; justify-items: center; align-content: start; gap: 5px; padding: 12px 5px; text-align: center; }
+  .sk-day > * { grid-area: auto !important; justify-self: center; }
+  .sk-place { min-height: 2.5em; line-height: 1.25; }
+  .sk-bar { display: flex; align-items: flex-end; width: 34px; height: clamp(50px, 13vh, 130px); background: var(--track); border-radius: 6px; overflow: hidden; }
+  .sk-bar i { display: block; width: 100%; background: var(--snow); border-radius: 4px 4px 0 0; }
+  .sk-snow { min-height: 40px; }
+  .sk-wind { line-height: 1.25; }
+  .sk-tag { min-height: 40px; display: grid; place-items: center; width: 100%; border-radius: 9px; padding: 3px 4px; }
+  .sk-details .sk-tag { display: inline-block; width: auto; min-height: 0; padding: 4px 9px; }
+}

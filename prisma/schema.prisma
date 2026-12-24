@@ -670,3 +670,18 @@ model SparxLedger {
 
   @@map("sparx_ledgers")
 }
+
+// ===========================================================================
+// Ski (/ski) — private ski trips: plans, to-dos and costs, as one JSON document.
+// Deploys don't run migrations, so lib/ski/store.ts also creates this table on
+// first use with the same DDL that `prisma db push` would.
+// ===========================================================================
+
+model SkiBoard {
+  id         String   @id
+  data       Json
+  version    Int      @default(1)
+  updated_at DateTime @default(now()) @updatedAt
+
+  @@map("ski_boards")
+}
