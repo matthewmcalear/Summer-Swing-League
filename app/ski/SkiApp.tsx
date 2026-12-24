@@ -1,10 +1,16 @@
 'use client'
 
-import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
+import dynamic from 'next/dynamic'
+import { useCallback, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, ExternalLink, Plus, Sun, Trash2, X } from 'lucide-react'
 import { addDays, daysBetween, parseImport, sortTrips, when, type Action, type Day, type Spot, type Trip } from '@/lib/ski/model'
 import { FORECAST_DAYS, ROUGH_AFTER, freshSnow, nextGoodDay, rainOn, sky, snowNeeded, spotKey, verdict, type DayWeather } from '@/lib/ski/weather'
+import { dayStops } from '@/lib/ski/route'
+import { amountRange, costSummary } from '@/lib/ski/costs'
 import { useTrips, useTypical, useWeather, type LoginResult, type Weather } from './useSki'
+
+// Leaflet needs a browser, and only some tabs show a map.
+const TripMap = dynamic(() => import('./TripMap'), { ssr: false, loading: () => <div className="sk-map" /> })
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -120,6 +126,7 @@ export default function SkiApp() {
                 <b>{t.name}</b>
                 <span className="sk-dates">{t.start && t.end ? range(t.start, t.end) : 'When it’s good'}</span>
                 <span className="sk-line">{headline(t, weather, today)}</span>
+                <Spark days={daysAt(weather, t.spots[0])} today={today} />
               </button>
             ))}
           </nav>
@@ -146,6 +153,18 @@ export default function SkiApp() {
         />
       )}
     </div>
+  )
+}
+
+/** Ten days of new snow at a trip's mountain. */
+function Spark({ days, today }: { days?: DayWeather[]; today: string }) {
+  if (!days) return null
+  const snow = Array.from({ length: 10 }, (_, i) => days.find((d) => d.date === addDays(today, i))?.snow ?? 0)
+  const top = Math.max(15, ...snow)
+  return (
+    <span className="sk-spark" title="New snow, next 10 days" aria-hidden>
+      {snow.map((s, i) => <i key={i} style={{ height: `${Math.max(7, (s / top) * 100)}%` }} className={s < 0.5 ? 'sk-dry' : undefined} />)}
+    </span>
   )
 }
 
@@ -177,7 +196,7 @@ function Login({ login }: { login: (password: string) => Promise<LoginResult> })
 
 // ── One trip ─────────────────────────────────────────────────────────────────
 
-type Tab = 'weather' | 'plan' | 'todo' | 'bookings' | 'costs'
+type Tab = 'weather' | 'map' | 'plan' | 'todo' | 'bookings' | 'costs'
 type Send = (action: Action) => Promise<boolean>
 
 function TripView({ trip, weather, today, send }: { trip: Trip; weather: Weather | null; today: string; send: Send }) {
@@ -186,6 +205,7 @@ function TripView({ trip, weather, today, send }: { trip: Trip; weather: Weather
   const tabs: [Tab, string][] = [
     ['weather', 'Weather'],
     ...(trip.days.length ? [['plan', 'Plan'] as [Tab, string]] : []),
+    ['map', 'Map'],
     ['todo', open ? `To do (${open})` : 'To do'],
     ...(trip.bookings.length || trip.tips.length || trip.links.length ? [['bookings', 'Details'] as [Tab, string]] : []),
     ...(trip.costs.length ? [['costs', 'Costs'] as [Tab, string]] : []),
@@ -203,6 +223,7 @@ function TripView({ trip, weather, today, send }: { trip: Trip; weather: Weather
       </div>
       <div className="sk-panel" role="tabpanel">
         {tab === 'weather' && <WeatherTab trip={trip} weather={weather} today={today} />}
+        {tab === 'map' && <MapTab trip={trip} weather={weather} today={today} />}
         {tab === 'plan' && <PlanTab trip={trip} weather={weather} today={today} />}
         {tab === 'todo' && <TodoTab trip={trip} today={today} send={send} />}
         {tab === 'bookings' && <DetailsTab trip={trip} />}
@@ -306,11 +327,39 @@ function DayCell({ date, today, days, top, place, rough }: { date: string; today
       {place && <span className="sk-place">{place}</span>}
       <span className="sk-sky" title={s.label}><Icon size={26} aria-label={s.label} /></span>
       <span className="sk-temp"><b>{deg(day.max)}</b> {deg(day.min)}</span>
-      <span className="sk-bar" aria-hidden><i style={{ height: `${Math.max(day.snow > 0 ? 4 : 0, (day.snow / top) * 100)}%` }} /></span>
+      <span className="sk-bar" aria-hidden><i style={{ '--snowed': `${Math.max(day.snow > 0 ? 4 : 0, (day.snow / top) * 100)}%` } as React.CSSProperties} /></span>
       <span className="sk-snow"><b>{cm(day.snow)}</b> cm{rain >= 0.5 && <em>{Math.round(rain)} mm rain</em>}</span>
       <span className={`sk-tag sk-${v.tone}`}>{v.from ? `${weekday(v.from)}’s ${v.tone === 'great' ? 'powder' : 'snow'}` : v.label}</span>
       <span className="sk-wind">{Math.round(day.gust)} km/h gusts</span>
     </li>
+  )
+}
+
+function MapTab({ trip, weather, today }: { trip: Trip; weather: Weather | null; today: string }) {
+  const [date, setDate] = useState<string | undefined>()
+  const note = useCallback(
+    (p: { lat: number; lon: number; dates: string[] }) => {
+      const spot = trip.spots.find((s) => Math.abs(s.lat - p.lat) < 0.03 && Math.abs(s.lon - p.lon) < 0.06)
+      const ahead = spot && daysAt(weather, spot)
+      return [p.dates.map(monthDay).join(', '), ahead ? `${cm(snowSum(ahead, today, 7))} cm of new snow in the next 7 days` : ''].filter(Boolean).join('. ')
+    },
+    [trip, weather, today],
+  )
+  return (
+    <div className="sk-map-tab">
+      {trip.days.length > 0 && (
+        <div className="sk-map-days" role="group" aria-label="Show on the map">
+          <button aria-pressed={!date} onClick={() => setDate(undefined)}>Whole trip</button>
+          {trip.days.map((d) => (
+            <button key={d.date} aria-pressed={date === d.date} title={d.title} onClick={() => setDate(d.date)}>{weekday(d.date)} {fmt(d.date, { day: 'numeric' })}</button>
+          ))}
+        </div>
+      )}
+      <TripMap trip={trip} date={date} note={note} />
+      <p className="sk-foot">
+        {date ? [trip.days.find((d) => d.date === date)?.title, dayStops(trip, date).map((s) => s.name).join(', ')].filter(Boolean).join(': ') : trip.days.length ? 'Tap a number for its dates and snow. Zoom in for more stops.' : 'Coloured lines are ski runs; dark lines are lifts.'}
+      </p>
+    </div>
   )
 }
 
@@ -329,7 +378,10 @@ function PlanTab({ trip, weather, today }: { trip: Trip; weather: Weather | null
           </button>
         ))}
       </div>
-      <PlanDay trip={trip} day={day} weather={weather} />
+      <div className="sk-day-and-map">
+        <PlanDay trip={trip} day={day} weather={weather} />
+        <TripMap trip={trip} date={day.date} small />
+      </div>
     </div>
   )
 }
@@ -415,16 +467,35 @@ function DetailsTab({ trip }: { trip: Trip }) {
 }
 
 function CostsTab({ trip }: { trip: Trip }) {
+  const { paid, low, high } = costSummary(trip.costs)
+  const all = paid + high
+  const top = Math.max(1, ...trip.costs.map((c) => amountRange(c.amount)?.[1] ?? 0))
+  const money = (n: number) => Math.round(n).toLocaleString('en-US')
   return (
+    <>
+    {all > 0 && (
+      <div className="sk-paid">
+        <p>
+          <span><b>{money(paid)}</b> paid</span>
+          <span><b>{Math.round(low) === Math.round(high) ? money(low) : `${money(low)} to ${money(high)}`}</b> still to pay</span>
+        </p>
+        <div aria-hidden>
+          <i style={{ width: `${(paid / all) * 100}%` }} />
+          <i style={{ width: `${(low / all) * 100}%` }} />
+          <i style={{ width: `${((high - low) / all) * 100}%` }} />
+        </div>
+      </div>
+    )}
     <table className="sk-costs">
       <thead><tr><th>Item</th><th>{trip.currency ?? 'CA$'}</th><th>Status</th></tr></thead>
       <tbody>
         {trip.costs.map((c) => (
-          <tr key={c.label}><td>{c.label}</td><td>{c.amount}</td><td>{c.paid ? 'Paid' : 'To pay'}</td></tr>
+          <tr key={c.label}><td><span className="sk-cost-row"><span>{c.label}</span><span aria-hidden><i className={c.paid ? 'sk-cost sk-cost-paid' : 'sk-cost'} style={{ width: `${((amountRange(c.amount)?.[1] ?? 0) / top) * 100}%` }} /></span></span></td><td>{c.amount}</td><td>{c.paid ? 'Paid' : 'To pay'}</td></tr>
         ))}
       </tbody>
       {trip.total && <tfoot><tr><td>Total</td><td>{trip.total}</td><td /></tr></tfoot>}
     </table>
+    </>
   )
 }
 
@@ -444,12 +515,12 @@ function Links({ links }: { links: { label: string; url: string }[] }) {
 const ASK = `Turn this trip into JSON for my ski page. Reply with one JSON block only, using this shape. Leave out anything you don't know, and don't invent details.
 {"trips":[{"id":"short-id","name":"Short name","place":"Resort, region","start":"YYYY-MM-DD","end":"YYYY-MM-DD","summary":"One or two sentences",
 "spots":[{"id":"hill","name":"Resort","lat":0.0,"lon":0.0,"elev":2000,"report":"https://snow-report"}],
-"days":[{"date":"YYYY-MM-DD","title":"Short title","text":"The plan","sleep":"Hotel","spot":"hill","ski":true,"links":[{"label":"Map","url":"https://"}]}],
+"days":[{"date":"YYYY-MM-DD","title":"Short title","text":"The plan","sleep":"Hotel","spot":"hill","ski":true,"stops":[{"name":"Town","lat":0.0,"lon":0.0}],"links":[{"label":"Map","url":"https://"}]}],
 "bookings":[{"label":"Flights","detail":"Details","booked":true}],
 "todos":[{"id":"short-id","text":"What to do","due":"YYYY-MM-DD"}],
 "costs":[{"label":"Hotel","amount":"500","paid":false}],"total":"2,000","currency":"CA$",
 "tips":[{"label":"Lift pass","detail":"Good to know"}],"links":[{"label":"Resort site","url":"https://"}]}]}
-"elev" is the mid-mountain height in metres. "spots" needs at least one place.`
+"elev" is the mid-mountain height in metres. "spots" needs at least one place. "stops" are the places that day goes, in order, for the map.`
 
 function PasteSheet({ onClose, onTrips }: { onClose: () => void; onTrips: (trips: Trip[]) => Promise<boolean> }) {
   const [value, setValue] = useState('')

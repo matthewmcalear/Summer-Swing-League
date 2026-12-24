@@ -15,6 +15,13 @@ export interface Spot {
   report?: string
 }
 
+/** A place on the map. */
+export interface Point {
+  name: string
+  lat: number
+  lon: number
+}
+
 export interface Link {
   label: string
   url: string
@@ -28,6 +35,10 @@ export interface Day {
   /** Where the forecast for this day should be: a Spot id. */
   spot?: string
   ski?: boolean
+  /** Where the day goes, in order, for the map. */
+  stops?: Point[]
+  /** The road driven, as latitude and longitude pairs. */
+  path?: [number, number][]
   links: Link[]
 }
 
@@ -130,6 +141,15 @@ const cleanSpot = (r: Raw): Spot | null => {
   return { id: slug(r.id), name: text(r.name, 60), lat: r.lat, lon: r.lon, elev: r.elev, ...(inRange(r.snowFactor, 0.2, 5) && { snowFactor: r.snowFactor }), ...(report && { report }) }
 }
 
+const cleanPoint = (r: Raw): Point | null => (text(r.name) && inRange(r.lat, -90, 90) && inRange(r.lon, -180, 180) ? { name: text(r.name, 60), lat: r.lat, lon: r.lon } : null)
+
+/** The whole road or nothing: a gap would draw a line across the map. */
+function cleanPath(v: unknown): [number, number][] {
+  if (!Array.isArray(v) || v.length < 2 || v.length > 500) return []
+  const ok = v.every((p) => Array.isArray(p) && p.length === 2 && inRange(p[0], -90, 90) && inRange(p[1], -180, 180))
+  return ok ? (v as [number, number][]) : []
+}
+
 const cleanTodo = (r: Raw): Todo | null => {
   if (!slug(r.id) || !text(r.text)) return null
   return { id: slug(r.id), text: text(r.text, 300), done: r.done === true, ...(isDate(r.due) && { due: r.due }), ...(r.mine === true && { mine: true }) }
@@ -156,6 +176,8 @@ export function cleanTrip(r: unknown): Trip | null {
       if (!isDate(d.date) || !text(d.title)) return null
       const spot = spots.find((s) => s.id === d.spot)?.id
       const sleep = text(d.sleep, 120)
+      const stops = list(d.stops, 15, cleanPoint)
+      const path = cleanPath(d.path)
       return {
         date: d.date,
         title: text(d.title, 100),
@@ -163,6 +185,8 @@ export function cleanTrip(r: unknown): Trip | null {
         ...(sleep && { sleep }),
         ...(spot && { spot }),
         ...(d.ski === true && { ski: true }),
+        ...(stops.length > 0 && { stops }),
+        ...(path.length > 0 && { path }),
         links: list(d.links, 6, cleanLink),
       }
     }).sort((a, b) => a.date.localeCompare(b.date)),
