@@ -685,3 +685,28 @@ model SkiBoard {
 
   @@map("ski_boards")
 }
+
+// ===========================================================================
+// Snow (/snow) — the forecast page. One row per run and trip: what the page shows
+// (kept for the newest run only) and the small part used to score it later.
+// Deploys don't run migrations, so lib/snow/store.ts also creates these tables on
+// first use with the same DDL that `prisma db push` would.
+// ===========================================================================
+
+model SnowRun {
+  id      Int      @id @default(autoincrement())
+  trip    String
+  made_at DateTime @default(now())
+  view    Json?
+  saved   Json
+
+  @@index([trip, made_at])
+  @@map("snow_runs")
+}
+
+model SnowMemory {
+  key   String @id
+  value Json
+
+  @@map("snow_memory")
+}
