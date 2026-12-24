@@ -162,8 +162,7 @@ body:has(.ski) main { max-width: none; padding: 0; }
 .sk-x-mid { translate: -50%; }
 .sk-x-end { translate: -100%; }
 .sk-note { bottom: 2px; font-weight: 600; }
-.sk-note-trip, .sk-note-top { translate: -50%; color: var(--trip-ink); }
-.sk-note-top { top: 0; bottom: auto; }
+.sk-note-trip { translate: -50%; color: var(--trip-ink); }
 .sk-note-today { padding-right: 5px; }
 .sk-has-ends { --gutter: 46px; }
 .sk-end { left: calc(100% + 7px); translate: 0 -50%; line-height: 15px; }
@@ -175,7 +174,8 @@ body:has(.ski) main { max-width: none; padding: 0; }
 .sk-ahead i { background: color-mix(in srgb, var(--snow) 45%, var(--card)); }
 .sk-col u { position: absolute; left: calc(50% - 1px); width: 2px; background: var(--usual); }
 .sk-col b { position: absolute; left: 50%; translate: -50%; padding-bottom: 1px; font-size: 13px; line-height: 16px; font-weight: 600; }
-.sk-on-trip { background: var(--trip); }
+.sk-on-trip { position: absolute; inset: 0 auto; background: var(--trip); }
+.sk-on-trip .sk-note { inset: 0 0 auto; text-align: center; color: var(--trip-ink); }
 .sk-on i { background: var(--link); }
 
 .sk-winters { display: flex; gap: 2px; height: 245px; margin: 6px 0 0; padding: 0; list-style: none; }

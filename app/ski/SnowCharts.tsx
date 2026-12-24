@@ -161,7 +161,8 @@ export function DailyChart({ name, days, winter, trip }: { name: string; days: N
   const { on, handlers } = useReader(days.length)
   const { top, ticks } = scale(Math.max(8, 1.08 * Math.max(...days.map((d) => Math.max(d.cm, d.likely?.hi ?? 0)))))
   const day = on === null ? null : days[on]
-  const onTrip = (d: NewSnow) => !!trip && d.day >= trip.from && d.day <= trip.to
+  const tripAt = trip ? days.filter((d) => d.day >= trip.from && d.day <= trip.to).map((d) => days.indexOf(d)) : []
+  const slot = (k: number) => `${(k / days.length) * 100}%`
   const high = (d: NewSnow) => Math.max(d.cm, d.likely?.hi ?? 0)
   /** Only the biggest day on each side of today gets its number. */
   const biggest = (list: NewSnow[]) => list.reduce<NewSnow | undefined>((a, d) => (d.cm >= 1 && d.cm > (a?.cm ?? 0) ? d : a), undefined)
@@ -197,15 +198,15 @@ export function DailyChart({ name, days, winter, trip }: { name: string; days: N
           aria-valuetext={at && `${longDay(date(at))}: ${cm(at.cm)} cm${at.ahead ? ' forecast' : ''}`}
           {...handlers(now, 1)}
         >
+          {tripAt.length > 0 && <span className="sk-on-trip" style={{ left: slot(tripAt[0]), width: slot(tripAt.length) }}><span className="sk-note">Trip</span></span>}
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>{ticks.map((t) => <path key={t} className="sk-grid" d={`M0 ${100 - (t / top) * 100}H100`} />)}</svg>
           {days.map((d, k) => (
-            <span key={d.day} className={['sk-col', onTrip(d) && 'sk-on-trip', d.ahead && 'sk-ahead', on === k && 'sk-on'].filter(Boolean).join(' ')}>
+            <span key={d.day} className={['sk-col', d.ahead && 'sk-ahead', on === k && 'sk-on'].filter(Boolean).join(' ')}>
               <i style={{ height: d.cm > 0 ? `max(2px, ${pct(d.cm)})` : 0 }} />
               {d.likely && d.likely.hi >= 0.5 && <u style={{ bottom: pct(d.likely.lo), height: pct(d.likely.hi - d.likely.lo) }} />}
               {on === null && named.includes(d) && <b style={{ bottom: pct(high(d)) }}>{cm(d.cm)}</b>}
             </span>
           ))}
-          {trip && days.some(onTrip) && <span className="sk-note sk-note-top" style={{ left: `${((days.findIndex(onTrip) + days.filter(onTrip).length / 2) / days.length) * 100}%` }}>Trip</span>}
         </div>
         {days.map((d, k) => (k - now) % 7 === 0 && (
           <span key={d.day} className="sk-x sk-x-mid" style={vars({ '--x': (k + 0.5) / days.length })}>{k === now && d.ahead ? 'Today' : monthDay(date(d))}</span>
