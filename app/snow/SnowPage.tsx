@@ -6,7 +6,7 @@ import { trips, type DepthTrip, type SnowTrip, type SnowpackTrip } from '@/lib/s
 import { dateSpan, shareText, shortDate } from '@/lib/snow/chart'
 import type { DepthView, NewSnow, Score, SnowpackView, TripView } from '@/lib/snow/job'
 import type { Range } from '@/lib/snow/math'
-import { startRun } from '@/lib/snow/run'
+import { MISSED, catchUp } from '@/lib/snow/run'
 import { dayIndex, localNow } from '@/lib/snow/season'
 import { readView } from '@/lib/snow/store'
 import Areas from './Areas'
@@ -68,15 +68,7 @@ async function Loaded({ trip }: { trip: SnowTrip }) {
   await connection()
   const { view, age } = await latest(trip)
   // The schedule normally does this; a visit covers for it when it hasn't.
-  if (age > 14 * HOUR) {
-    after(async () => {
-      try {
-        await (await startRun())?.()
-      } catch (err) {
-        console.error('[snow] could not start a run:', err)
-      }
-    })
-  }
+  if (age > MISSED) after(catchUp)
   if (!view) return <p className="sn-wait">The first forecast is being made. Try again in about five minutes.</p>
   return (
     <main className="sn-body">

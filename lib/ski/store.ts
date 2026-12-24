@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import type { Conditions } from './conditions'
 import { EMPTY, applyAction, type Action, type SkiData } from './model'
 
 /**
@@ -62,4 +63,19 @@ export async function saveAction(action: Action): Promise<SkiData> {
     if (count === 1) return next
   }
   throw new Error('Too many conflicting saves')
+}
+
+// The saved weather sits beside the trips, in a row of its own.
+const CONDITIONS_ID = 'conditions'
+
+export async function readConditions(): Promise<Conditions | null> {
+  await ensureTable()
+  const row = await prisma.skiBoard.findUnique({ where: { id: CONDITIONS_ID } })
+  return (row?.data as unknown as Conditions | undefined) ?? null
+}
+
+export async function saveConditions(conditions: Conditions): Promise<void> {
+  await ensureTable()
+  const data = conditions as unknown as Prisma.InputJsonValue
+  await prisma.skiBoard.upsert({ where: { id: CONDITIONS_ID }, update: { data, version: { increment: 1 } }, create: { id: CONDITIONS_ID, data } })
 }

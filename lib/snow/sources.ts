@@ -23,7 +23,8 @@ const download = (url: string) =>
     req.on('error', reject)
   })
 
-async function get(url: string): Promise<Response> {
+/** Downloads with patience: tries again after a failure, and waits out the per-minute limit. */
+export async function get(url: string): Promise<Response> {
   for (let attempt = 1; ; attempt++) {
     let problem: string
     try {

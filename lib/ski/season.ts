@@ -8,7 +8,7 @@ import { quantiles, range, type Member, type Point, type Range } from '@/lib/sno
 import { SEASON_DAYS, dayIndex, indexDate, winterOf } from '@/lib/snow/season'
 import { snowFactor } from './known'
 import { addDays, daysBetween, type Spot, type Trip } from './model'
-import { ARCHIVE, spotKey, type DayWeather } from './weather'
+import { ARCHIVE, spotKey, type Ask, type DayWeather } from './weather'
 
 /** November 1. */
 export const FIRST_DAY = 31
@@ -60,24 +60,24 @@ const at = (spots: Spot[]) => ({
   timezone: 'auto',
 })
 
-async function askFor(url: string, spots: Spot[], more: Record<string, string>): Promise<Daily[]> {
-  const res = await fetch(`${url}?${new URLSearchParams({ ...at(spots), ...more })}`)
+async function askFor(ask: Ask, url: string, spots: Spot[], more: Record<string, string>): Promise<Daily[]> {
+  const res = await ask(`${url}?${new URLSearchParams({ ...at(spots), ...more })}`)
   if (!res.ok) throw new Error(`Snow history: HTTP ${res.status}`)
   const body = (await res.json()) as { daily: Daily } | { daily: Daily }[]
   return (Array.isArray(body) ? body : [body]).map((r) => r.daily)
 }
 
-async function archive(spots: Spot[], from: string, to: string): Promise<Record<string, Winters>> {
-  const replies = await askFor(ARCHIVE, spots, { models: 'ecmwf_ifs', start_date: from, end_date: to })
+async function archive(ask: Ask, spots: Spot[], from: string, to: string): Promise<Record<string, Winters>> {
+  const replies = await askFor(ask, ARCHIVE, spots, { models: 'ecmwf_ifs', start_date: from, end_date: to })
   return Object.fromEntries(spots.map((s, i) => [spotKey(s), readWinters(replies[i], snowFactor(s))]))
 }
 
 /** Every finished winter before `winter`. These never change. */
-export const fetchPast = (spots: Spot[], winter: number) => archive(spots, `${FIRST_WINTER}-11-01`, `${winter}-04-30`)
+export const fetchPast = (spots: Spot[], winter: number, ask: Ask = fetch) => archive(ask, spots, `${FIRST_WINTER}-11-01`, `${winter}-04-30`)
 
 /** This winter up to yesterday. */
-export async function fetchSoFar(spots: Spot[], winter: number, today: string): Promise<Record<string, number[]>> {
-  const found = today > `${winter}-11-01` ? await archive(spots, `${winter}-11-01`, addDays(today, -1)) : {}
+export async function fetchSoFar(spots: Spot[], winter: number, today: string, ask: Ask = fetch): Promise<Record<string, number[]>> {
+  const found = today > `${winter}-11-01` ? await archive(ask, spots, `${winter}-11-01`, addDays(today, -1)) : {}
   return Object.fromEntries(spots.map((s) => [spotKey(s), found[spotKey(s)]?.[winter] ?? []]))
 }
 
@@ -89,9 +89,9 @@ export interface Runs {
   main?: (number | null)[]
 }
 
-export async function fetchRuns(spots: Spot[], today: string): Promise<Record<string, Runs>> {
+export async function fetchRuns(spots: Spot[], today: string, ask: Ask = fetch): Promise<Record<string, Runs>> {
   // Yesterday too: a mountain can already be a day ahead of the phone.
-  const replies = await Promise.allSettled(ENSEMBLE_MODELS.map((models) => askFor(ENSEMBLE, spots, { models, forecast_days: '16', past_days: '1' })))
+  const replies = await Promise.allSettled(ENSEMBLE_MODELS.map((models) => askFor(ask, ENSEMBLE, spots, { models, forecast_days: '16', past_days: '1' })))
   const models = replies.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
   if (!models.length) throw new Error('No forecast runs')
   const [european] = replies

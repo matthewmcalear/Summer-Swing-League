@@ -1,7 +1,8 @@
 import { after, NextResponse } from 'next/server'
 import { startRun } from '@/lib/snow/run'
 
-// Called twice a day by .github/workflows/snow.yml. It takes no input and does
+// Refreshes /snow and the weather on /ski. Called twice a day by
+// .github/workflows/snow.yml. It takes no input and does
 // nothing unless a run is due, so it needs no key. The work goes on after the
 // reply, because Heroku drops requests that take over 30 seconds.
 export async function POST() {

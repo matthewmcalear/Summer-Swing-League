@@ -109,8 +109,11 @@ export function readForecast(reply: Reply, factor = 1): DayWeather[] {
   })
 }
 
-export async function fetchForecasts(spots: Spot[]): Promise<Map<string, DayWeather[]>> {
-  const res = await fetch(forecastUrl(spots))
+/** How to download: the browser's own way, or the server's, which waits and tries again. */
+export type Ask = (url: string) => Promise<Response>
+
+export async function fetchForecasts(spots: Spot[], ask: Ask = fetch): Promise<Map<string, DayWeather[]>> {
+  const res = await ask(forecastUrl(spots))
   if (!res.ok) throw new Error(`Forecast: HTTP ${res.status}`)
   const body = (await res.json()) as Reply | Reply[]
   const replies = Array.isArray(body) ? body : [body]

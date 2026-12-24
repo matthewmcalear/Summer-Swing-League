@@ -1,6 +1,6 @@
+import type { Weather } from '@/lib/ski/conditions'
 import type { Spot } from '@/lib/ski/model'
 import { spotKey } from '@/lib/ski/weather'
-import type { Weather } from './useSki'
 
 const utc = (iso: string) => new Date(`${iso}T00:00:00Z`)
 export const fmt = (iso: string, o: Intl.DateTimeFormatOptions) => utc(iso).toLocaleDateString('en-US', { ...o, timeZone: 'UTC' })

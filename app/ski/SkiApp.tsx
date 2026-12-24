@@ -6,12 +6,13 @@ import { Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun,
 import { addDays, daysBetween, parseImport, sortTrips, when, type Action, type Day, type Trip } from '@/lib/ski/model'
 import { FORECAST_DAYS, ROUGH_AFTER, freshSnow, nextGoodDay, rainOn, sky, snowNeeded, verdict, type DayWeather } from '@/lib/ski/weather'
 import { camFor } from '@/lib/ski/cams'
+import type { Weather } from '@/lib/ski/conditions'
 import { dayStops } from '@/lib/ski/route'
 import { amountRange, costSummary } from '@/lib/ski/costs'
 import { mountains } from '@/lib/ski/season'
 import { cm, daysAt, deg, fmt, longDay, monthDay, plural, range, weekday } from './format'
 import SnowTab, { Cameras } from './SnowTab'
-import { useSeason, useStations, useTrips, useTypical, useWeather, type LoginResult, type Weather } from './useSki'
+import { useSeason, useStations, useTrips, useTypical, useWeather, type LoginResult } from './useSki'
 
 // Leaflet needs a browser, and only some tabs show a map.
 const TripMap = dynamic(() => import('./TripMap'), { ssr: false, loading: () => <div className="sk-map" /> })
@@ -22,6 +23,11 @@ const noop = () => () => {}
 const localToday = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+/** "4:40 PM", with the day when that isn't today. */
+const timeOf = (at: number) => {
+  const day = new Date(at).toDateString() === new Date().toDateString() ? {} : ({ weekday: 'short' } as const)
+  return new Date(at).toLocaleString('en-US', { ...day, hour: 'numeric', minute: '2-digit' })
 }
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 
@@ -101,7 +107,7 @@ export default function SkiApp() {
       <header className="sk-top">
         <h1>Ski</h1>
         <p className="sk-status" role="status">
-          {offline ? 'No connection. Showing the last saved plan.' : failed ? (weather ? 'Forecast not updating.' : 'Couldn’t load the forecast.') : weather ? `Forecast from ${new Date(weather.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}
+          {offline ? 'No connection. Showing the last saved plan.' : weather ? `Forecast from ${timeOf(weather.at)}` : failed ? 'Couldn’t load the forecast.' : ''}
         </p>
         <button className="sk-ghost" onClick={() => setPasting(true)}>
           <Plus size={18} aria-hidden /> Add or update

@@ -1,6 +1,7 @@
 name: Snow forecast
-# Asks sslgolf.com to refresh /snow twice a day, after the main forecast models
-# are out. Results go in the site's database, so nothing is committed or deployed.
+# Asks sslgolf.com to refresh /snow and /ski twice a day, after the main forecast
+# models are out: 4:40 am and 4:40 pm in Montreal, an hour later in summer.
+# Results go in the site's database, so nothing is committed or deployed.
 on:
   schedule:
     - cron: '40 9 * * *'

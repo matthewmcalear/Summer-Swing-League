@@ -73,7 +73,7 @@ export const memory: Memory = {
 }
 
 // One row says when the next run may start, so two visits can't start it twice.
-const NEXT = 'next-run'
+const NEXT = 'next-refresh'
 
 export const setNextRun = (at: number) => prisma.snowMemory.upsert({ where: { key: NEXT }, update: { value: at }, create: { key: NEXT, value: at } })
 

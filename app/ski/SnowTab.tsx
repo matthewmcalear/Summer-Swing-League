@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Cctv, ExternalLink, Webcam } from 'lucide-react'
 import { camFor, camsFor } from '@/lib/ski/cams'
+import type { Weather } from '@/lib/ski/conditions'
 import { snowFactor } from '@/lib/ski/known'
 import type { Trip } from '@/lib/ski/model'
 import { km } from '@/lib/ski/route'
@@ -12,7 +13,7 @@ import { indexDate } from '@/lib/snow/season'
 import type { StationReading } from '@/lib/snow/stations'
 import { DailyChart, HillsChart, SeasonChart, WintersChart, tripDays, type TripDays } from './SnowCharts'
 import { cm, daysAt, longDay, monthDay } from './format'
-import type { useSeason, Weather } from './useSki'
+import type { useSeason } from './useSki'
 
 const whole = (n: number) => Math.round(n) || 0
 const sum = (list: { cm: number }[]) => list.reduce((a, d) => a + d.cm, 0)

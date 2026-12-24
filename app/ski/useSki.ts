@@ -1,41 +1,53 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { NO_SEASON, mergeSeason, mergeWeather, uniqueSpots, type Conditions, type SeasonData, type Weather } from '@/lib/ski/conditions'
 import { applyAction, type Action, type SkiData, type Spot, type Trip } from '@/lib/ski/model'
-import { fetchPast, fetchRuns, fetchSoFar, winterNow, type Runs, type Winters } from '@/lib/ski/season'
-import { fetchForecasts, fetchTypical, spotKey, type DayWeather, type Typical } from '@/lib/ski/weather'
+import { fetchPast, fetchRuns, fetchSoFar, winterNow } from '@/lib/ski/season'
+import { fetchForecasts, fetchTypical, spotKey, type Typical } from '@/lib/ski/weather'
 import type { StationReading } from '@/lib/snow/stations'
 
-// The page's data. Trips and the last forecast are also kept on the phone, so
-// the plan still opens on a mountain with no signal.
+// The page's data. The site saves fresh weather and snow twice a day; the phone
+// starts from that and tops it up from the weather service while the page is open.
+// All of it is also kept on the phone, so the plan still opens on a mountain with
+// no signal.
 
 const TRIPS_KEY = 'ski:trips:v1'
 const WEATHER_KEY = 'ski:weather:v2'
 const TYPICAL_KEY = 'ski:typical:v1'
 const SEASON_KEY = 'ski:season:v2'
 const STATIONS_KEY = 'ski:stations:v1'
+/** When the newest saved copy this phone has taken in was made. */
+const SAVED_KEY = 'ski:saved:v1'
 /** From before the snow numbers changed. */
 const OLD_KEYS = ['ski:weather:v1', 'ski:season:v1']
 const WEATHER_MAX_AGE = 30 * 60_000
 const SEASON_MAX_AGE = 3 * 3_600_000
+const MINUTE = 60_000
+
+/** What wouldn't fit on the phone, or isn't allowed there: it lasts until the page closes. */
+const unsaved = new Map<string, string>()
 
 function load<T>(key: string): T | null {
   try {
-    return JSON.parse(window.localStorage.getItem(key) ?? 'null') as T | null
+    return JSON.parse(unsaved.get(key) ?? window.localStorage.getItem(key) ?? 'null') as T | null
   } catch {
     return null
   }
 }
 
 function save(key: string, value: unknown) {
+  const text = JSON.stringify(value)
   try {
-    window.localStorage.setItem(key, JSON.stringify(value))
+    window.localStorage.setItem(key, text)
+    unsaved.delete(key)
   } catch {
-    // storage full or blocked: still works, just not without signal
+    unsaved.set(key, text)
   }
 }
 
 function drop(keys: string[]) {
+  keys.forEach((k) => unsaved.delete(k))
   try {
     keys.forEach((k) => window.localStorage.removeItem(k))
   } catch {
@@ -43,7 +55,46 @@ function drop(keys: string[]) {
   }
 }
 
-const forget = () => drop([TRIPS_KEY, WEATHER_KEY, TYPICAL_KEY, SEASON_KEY, STATIONS_KEY, ...OLD_KEYS])
+const forget = () => drop([TRIPS_KEY, WEATHER_KEY, TYPICAL_KEY, SEASON_KEY, STATIONS_KEY, SAVED_KEY, ...OLD_KEYS])
+
+let asked = 0
+let answer: Promise<void> = Promise.resolve()
+
+/** Takes in what the site saved on its last twice-daily run, where that's newer than what's on the phone. */
+function takeSaved(): Promise<void> {
+  if (Date.now() - asked < 5 * MINUTE) return answer
+  asked = Date.now()
+  answer = (async () => {
+    try {
+      const res = await fetch(`/api/ski/weather?since=${load<number>(SAVED_KEY) ?? 0}`, { cache: 'no-store', signal: AbortSignal.timeout(10_000) })
+      if (!res.ok) return
+      const { saved } = (await res.json()) as { saved: Conditions | null }
+      if (!saved) return
+      save(WEATHER_KEY, mergeWeather(load<Weather>(WEATHER_KEY), saved.weather))
+      save(SEASON_KEY, mergeSeason({ ...NO_SEASON, ...load<SeasonData>(SEASON_KEY) }, saved.season))
+      save(SAVED_KEY, saved.at)
+    } catch {
+      // the phone can still ask the weather service itself
+    }
+  })()
+  return answer
+}
+
+/** Runs now, every so often while the page is showing, and whenever it's opened again. */
+function whileOpen(update: () => Promise<void>, every: number): () => void {
+  const wake = () => {
+    if (document.visibilityState === 'visible') void update()
+  }
+  void update()
+  const timer = setInterval(wake, every)
+  document.addEventListener('visibilitychange', wake)
+  window.addEventListener('online', wake)
+  return () => {
+    clearInterval(timer)
+    document.removeEventListener('visibilitychange', wake)
+    window.removeEventListener('online', wake)
+  }
+}
 
 export type Phase = 'loading' | 'login' | 'ready' | 'error'
 export type LoginResult = 'ok' | 'wrong' | 'error'
@@ -127,26 +178,26 @@ export function useTrips() {
   return { data, phase, offline, refresh, login, change }
 }
 
-export interface Weather {
-  places: Record<string, DayWeather[]>
-  at: number
-}
-
 /** Forecasts for every place in every trip, refreshed every half hour while the page is open. */
 export function useWeather(trips: Trip[] | undefined) {
   const [weather, setWeather] = useState<Weather | null>(null)
   const [failed, setFailed] = useState(false)
-  const spots = [...new Map((trips ?? []).flatMap((t) => t.spots).map((s) => [spotKey(s), s])).values()]
-  const wanted = JSON.stringify(spots)
+  const wanted = JSON.stringify(uniqueSpots((trips ?? []).flatMap((t) => t.spots)))
 
   useEffect(() => {
-    const list = JSON.parse(wanted) as typeof spots
+    const list = JSON.parse(wanted) as Spot[]
     if (list.length === 0) return
     let live = true
-    const update = async () => {
+    const show = () => {
       const kept = load<Weather>(WEATHER_KEY)
+      if (kept && live) setWeather(kept)
+      return kept
+    }
+    const update = async () => {
+      show()
+      await takeSaved()
+      const kept = show()
       const complete = !!kept && list.every((s) => kept.places[spotKey(s)])
-      if (kept) setWeather(kept)
       if (complete && Date.now() - kept.at < WEATHER_MAX_AGE) return
       try {
         const next = { places: Object.fromEntries(await fetchForecasts(list)), at: Date.now() }
@@ -159,14 +210,10 @@ export function useWeather(trips: Trip[] | undefined) {
         if (live) setFailed(true)
       }
     }
-    void update()
-    const timer = setInterval(() => document.visibilityState === 'visible' && void update(), 60_000)
-    const wake = () => document.visibilityState === 'visible' && void update()
-    document.addEventListener('visibilitychange', wake)
+    const stop = whileOpen(update, MINUTE)
     return () => {
       live = false
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', wake)
+      stop()
     }
   }, [wanted])
 
@@ -202,19 +249,9 @@ export function useTypical(trip: Trip): Typical | null {
   return found?.key === key ? found.value : null
 }
 
-/** What the snow charts are drawn from, by place (spotKey). */
-export interface SeasonData {
-  /** Finished winters, and the last one they include. */
-  past: Record<string, { upTo: number; winters: Winters }>
-  soFar: Record<string, { today: string; at: number; snow: number[] }>
-  runs: Record<string, Runs & { at: number }>
-}
-
-const NO_SEASON: SeasonData = { past: {}, soFar: {}, runs: {} }
-
 /**
  * Snowfall at some mountains: earlier winters, this one so far, and many runs of
- * the forecast. Earlier winters are only downloaded once on each phone.
+ * the forecast. Refreshed every few hours while the page is open.
  */
 export function useSeason(spots: Spot[], today: string) {
   const [data, setData] = useState<SeasonData>(NO_SEASON)
@@ -227,19 +264,24 @@ export function useSeason(spots: Spot[], today: string) {
     const winter = winterNow(today)
     if (list.length === 0 || winter === null) return
     let live = true
-    let have: SeasonData = { ...NO_SEASON, ...load<SeasonData>(SEASON_KEY) }
-    const show = () => live && setData(have)
+    const show = (): SeasonData => {
+      const have = { ...NO_SEASON, ...load<SeasonData>(SEASON_KEY) }
+      if (live) setData(have)
+      return have
+    }
     const keep = (more: Partial<SeasonData>) => {
-      have = { past: { ...have.past, ...more.past }, soFar: { ...have.soFar, ...more.soFar }, runs: { ...have.runs, ...more.runs } }
-      save(SEASON_KEY, have)
-      show()
+      const next = mergeSeason({ ...NO_SEASON, ...load<SeasonData>(SEASON_KEY) }, { ...NO_SEASON, ...more })
+      save(SEASON_KEY, next)
+      if (live) setData(next)
     }
     const fresh = (x: { at: number } | undefined) => !!x && Date.now() - x.at < SEASON_MAX_AGE
-    const without = (ok: (key: string) => boolean) => list.filter((s) => !ok(spotKey(s)))
     const named = <T, U>(found: Record<string, T>, as: (x: T) => U) => Object.fromEntries(Object.entries(found).map(([k, v]) => [k, as(v)]))
 
     const update = async () => {
       show()
+      await takeSaved()
+      const have = show()
+      const without = (ok: (key: string) => boolean) => list.filter((s) => !ok(spotKey(s)))
       const past = without((k) => have.past[k]?.upTo === winter - 1)
       const soFar = without((k) => have.soFar[k]?.today === today && fresh(have.soFar[k]))
       const runs = without((k) => have.runs[k]?.from === today && fresh(have.runs[k]))
@@ -251,9 +293,10 @@ export function useSeason(spots: Spot[], today: string) {
       // Without the runs there's still a forecast, just no likely range.
       if (live) setFailed(results.slice(0, 2).some((r) => r.status === 'rejected'))
     }
-    void update()
+    const stop = whileOpen(update, 10 * MINUTE)
     return () => {
       live = false
+      stop()
     }
   }, [wanted, today, attempt])
 
@@ -265,9 +308,9 @@ export function useStations(): StationReading[] {
   const [stations, setStations] = useState<StationReading[]>([])
   useEffect(() => {
     let live = true
-    const look = async () => {
+    const update = async () => {
       const kept = load<{ at: number; stations: StationReading[] }>(STATIONS_KEY)
-      if (kept) setStations(kept.stations)
+      if (kept && live) setStations(kept.stations)
       if (kept && Date.now() - kept.at < WEATHER_MAX_AGE) return
       try {
         const res = await fetch('/api/snow/stations')
@@ -279,9 +322,10 @@ export function useStations(): StationReading[] {
         // no signal: the last readings stay
       }
     }
-    void look()
+    const stop = whileOpen(update, 10 * MINUTE)
     return () => {
       live = false
+      stop()
     }
   }, [])
   return stations
