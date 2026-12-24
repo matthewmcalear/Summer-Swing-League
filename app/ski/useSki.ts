@@ -12,10 +12,10 @@ import type { StationReading } from '@/lib/snow/stations'
 const TRIPS_KEY = 'ski:trips:v1'
 const WEATHER_KEY = 'ski:weather:v2'
 const TYPICAL_KEY = 'ski:typical:v1'
-const SEASON_KEY = 'ski:season:v1'
+const SEASON_KEY = 'ski:season:v2'
 const STATIONS_KEY = 'ski:stations:v1'
-/** From before the forecast changed models. */
-const OLD_KEYS = ['ski:weather:v1']
+/** From before the snow numbers changed. */
+const OLD_KEYS = ['ski:weather:v1', 'ski:season:v1']
 const WEATHER_MAX_AGE = 30 * 60_000
 const SEASON_MAX_AGE = 3 * 3_600_000
 

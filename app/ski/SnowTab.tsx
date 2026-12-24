@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Cctv, ExternalLink, Webcam } from 'lucide-react'
 import { camFor, camsFor } from '@/lib/ski/cams'
+import { snowFactor } from '@/lib/ski/known'
 import type { Trip } from '@/lib/ski/model'
 import { km } from '@/lib/ski/route'
 import { buildSeason, mountains, nextTwoWeeks, percentOfUsual, standing, totalOn, usualOn, winterNow, type Season } from '@/lib/ski/season'
@@ -52,7 +53,7 @@ export default function SnowTab({ trip, weather, today, history, stations }: { t
     const key = spotKey(h)
     const past = data.past[key]
     const soFar = data.soFar[key]
-    const season = past && soFar && buildSeason({ today, soFar: soFar.snow, past: past.winters, forecast: daysAt(weather, h), runs: data.runs[key], snowFactor: h.snowFactor, until: trip.end })
+    const season = past && soFar && buildSeason({ today, soFar: soFar.snow, past: past.winters, forecast: daysAt(weather, h), runs: data.runs[key], factor: snowFactor(h), until: trip.end })
     return season ? [{ hill: h, season }] : []
   })
   const s = seasons.find((x) => x.hill === hill)?.season

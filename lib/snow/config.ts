@@ -86,7 +86,7 @@ const TRIPS: SnowTrip[] = [
         id: 'fernie',
         name: 'Fernie',
         station: { id: 'fernie', name: 'Morrissey Ridge', code: '2C09Q', lat: 49.447, lon: -114.975, elev: 1860, factor: 1.5 },
-        resorts: [{ id: 'fernie-resort', name: 'Fernie', lat: 49.462, lon: -115.087, elev: 1700, factor: 2, report: 'https://skifernie.com/conditions/snow-report/' }],
+        resorts: [{ id: 'fernie-resort', name: 'Fernie', lat: 49.462, lon: -115.087, elev: 1700, factor: 2.5, report: 'https://skifernie.com/conditions/snow-report/' }],
       },
       {
         id: 'banff',

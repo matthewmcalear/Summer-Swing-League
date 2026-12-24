@@ -1,6 +1,7 @@
 // Mountain forecasts from Open-Meteo (free, no key), read by the browser so the
 // last one stays on the phone for when there's no signal. Only coordinates are sent.
 
+import { snowFactor } from './known'
 import { addDays, type Spot } from './model'
 
 export interface DayWeather {
@@ -83,7 +84,7 @@ function pick(from: Values, name: string, i: number): number | null {
   return null
 }
 
-export function readForecast(reply: Reply, snowFactor = 1): DayWeather[] {
+export function readForecast(reply: Reply, factor = 1): DayWeather[] {
   const { daily, hourly } = reply
   const noon = new Map((hourly?.time ?? []).map((t, i) => [t, i]))
   // Snowfall can be null on the last day; a day without temperatures is no use.
@@ -99,7 +100,7 @@ export function readForecast(reply: Reply, snowFactor = 1): DayWeather[] {
         code: day('weather_code') ?? 3,
         max,
         min,
-        snow: (day('snowfall_sum') ?? 0) * snowFactor,
+        snow: (day('snowfall_sum') ?? 0) * factor,
         rain: (day('rain_sum') ?? 0) + (day('showers_sum') ?? 0),
         gust: day('wind_gusts_10m_max') ?? 0,
         freezing: hourly && at !== undefined ? pick(hourly, 'freezing_level_height', at) : null,
@@ -113,11 +114,11 @@ export async function fetchForecasts(spots: Spot[]): Promise<Map<string, DayWeat
   if (!res.ok) throw new Error(`Forecast: HTTP ${res.status}`)
   const body = (await res.json()) as Reply | Reply[]
   const replies = Array.isArray(body) ? body : [body]
-  return new Map(spots.map((s, i) => [spotKey(s), readForecast(replies[i], s.snowFactor)]))
+  return new Map(spots.map((s, i) => [spotKey(s), readForecast(replies[i], snowFactor(s))]))
 }
 
 /** Two trips can share a place; the same place and height is one forecast. */
-export const spotKey = (s: Spot) => `${s.lat},${s.lon},${s.elev},${s.snowFactor ?? 1}`
+export const spotKey = (s: Spot) => `${s.lat},${s.lon},${s.elev},${snowFactor(s)}`
 
 // ── Earlier winters ──────────────────────────────────────────────────────────
 
@@ -132,11 +133,11 @@ export function yearsBack(date: string, back: number): string {
 
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length
 
-export function summarizeWinters(winters: Reply['daily'][], snowFactor = 1): Typical | null {
+export function summarizeWinters(winters: Reply['daily'][], factor = 1): Typical | null {
   const nums = (xs: (number | null)[] | undefined) => (xs ?? []).filter((x): x is number => x != null)
   const good = winters.filter((w) => nums(w.temperature_2m_max).length > 0)
   if (good.length === 0) return null
-  const snow = good.map((w) => nums(w.snowfall_sum).reduce((a, b) => a + b, 0) * snowFactor)
+  const snow = good.map((w) => nums(w.snowfall_sum).reduce((a, b) => a + b, 0) * factor)
   return {
     winters: good.length,
     snow: mean(snow),
@@ -164,7 +165,7 @@ export async function fetchTypical(spot: Spot, start: string, end: string): Prom
       return ((await res.json()) as Reply).daily
     }),
   )
-  return summarizeWinters(winters, spot.snowFactor)
+  return summarizeWinters(winters, snowFactor(spot))
 }
 
 // ── What a day is like for skiing ────────────────────────────────────────────

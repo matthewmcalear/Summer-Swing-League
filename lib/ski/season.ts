@@ -6,6 +6,7 @@
 import { ENSEMBLE, ENSEMBLE_MODELS, readMembers, type Daily } from '@/lib/snow/ensemble'
 import { quantiles, range, type Member, type Point, type Range } from '@/lib/snow/math'
 import { SEASON_DAYS, dayIndex, indexDate, winterOf } from '@/lib/snow/season'
+import { snowFactor } from './known'
 import { addDays, daysBetween, type Spot, type Trip } from './model'
 import { ARCHIVE, spotKey, type DayWeather } from './weather'
 
@@ -37,7 +38,7 @@ export function mountains(trip: Trip): Spot[] {
 /** New snow, cm, for each day from November 1, by the year each winter began. */
 export type Winters = Record<string, number[]>
 
-export function readWinters(daily: Daily, snowFactor = 1): Winters {
+export function readWinters(daily: Daily, factor = 1): Winters {
   const out: Winters = {}
   ;(daily.time as string[]).forEach((date, i) => {
     const day = dayNumber(date) - FIRST_DAY
@@ -46,7 +47,7 @@ export function readWinters(daily: Daily, snowFactor = 1): Winters {
     const winter = (out[winterOf(date)] ??= [])
     // A missing day in the middle counts as no snow.
     while (winter.length <= day) winter.push(0)
-    winter[day] = Number((winter[day] + snow * snowFactor).toFixed(2))
+    winter[day] = Number((winter[day] + snow * factor).toFixed(2))
   })
   return out
 }
@@ -68,7 +69,7 @@ async function askFor(url: string, spots: Spot[], more: Record<string, string>):
 
 async function archive(spots: Spot[], from: string, to: string): Promise<Record<string, Winters>> {
   const replies = await askFor(ARCHIVE, spots, { models: 'ecmwf_ifs', start_date: from, end_date: to })
-  return Object.fromEntries(spots.map((s, i) => [spotKey(s), readWinters(replies[i], s.snowFactor)]))
+  return Object.fromEntries(spots.map((s, i) => [spotKey(s), readWinters(replies[i], snowFactor(s))]))
 }
 
 /** Every finished winter before `winter`. These never change. */
@@ -171,13 +172,13 @@ export function buildSeason(o: {
   forecast?: DayWeather[]
   /** In the models' own cm. */
   runs?: Runs
-  snowFactor?: number
+  factor?: number
   /** Where to stop, normally the end of the trip. Without it, the end of the forecast. */
   until?: string
 }): Season | null {
   const winter = winterNow(o.today)
   if (winter === null) return null
-  const factor = o.snowFactor ?? 1
+  const factor = o.factor ?? 1
   const forecast = new Map((o.forecast ?? []).map((d) => [d.date, d.snow]))
   const dateOf = (day: number) => indexDate(day, winter)
 

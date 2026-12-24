@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { camFor, camsFor } from './cams'
+import { snowFactor } from './known'
 import { cleanTrip, type Spot } from './model'
 
 const at = (id: string, lat: number, lon: number, more: Partial<Spot> = {}): Spot => ({ id, name: id, lat, lon, elev: 1500, ...more })
 const horse = at('horse', 51.3, -117.05)
 const city = at('city', 51.05, -114.07)
 const nowhere = at('nowhere', 40, 0)
+
+describe('snow at a known mountain', () => {
+  it('goes by the resort’s own counts, then what came with the trip', () => {
+    expect(snowFactor({ ...horse, snowFactor: 9 })).toBeCloseTo(3.2)
+    expect(snowFactor({ ...nowhere, snowFactor: 1.4 })).toBe(1.4)
+    expect(snowFactor(nowhere)).toBe(1)
+  })
+})
 
 describe('live cameras', () => {
   it('finds a mountain by where it is', () => {

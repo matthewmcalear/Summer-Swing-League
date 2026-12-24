@@ -9,7 +9,7 @@ export interface Spot {
   lat: number
   lon: number
   elev: number
-  /** What to multiply the model's snowfall by here, when it's known to run low. */
+  /** What to multiply the model's snowfall by here, when it's known to run low. lib/ski/known.ts comes first. */
   snowFactor?: number
   /** The resort's own snow report. */
   report?: string
