@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import { useCallback, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
-import { Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, ExternalLink, Plus, Sun, Trash2, X } from 'lucide-react'
+import { CalendarDays, Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, ExternalLink, Info, ListChecks, Map as MapIcon, MountainSnow, Plus, Snowflake, Sun, Trash2, Wallet, X, type LucideIcon } from 'lucide-react'
 import { addDays, daysBetween, parseImport, sortTrips, when, type Action, type Day, type Trip } from '@/lib/ski/model'
 import { FORECAST_DAYS, ROUGH_AFTER, freshSnow, nextGoodDay, rainOn, sky, snowNeeded, verdict, type DayWeather } from '@/lib/ski/weather'
 import { camFor } from '@/lib/ski/cams'
@@ -10,6 +10,7 @@ import type { Weather } from '@/lib/ski/conditions'
 import { dayStops } from '@/lib/ski/route'
 import { amountRange, costSummary } from '@/lib/ski/costs'
 import { mountains } from '@/lib/ski/season'
+import { SIGN_IN, dayPhoto, tripPhoto, type Photo } from '@/lib/ski/photos'
 import { cm, daysAt, deg, fmt, longDay, monthDay, plural, range, weekday } from './format'
 import SnowTab, { Cameras } from './SnowTab'
 import { useSeason, useStations, useTrips, useTypical, useWeather, type LoginResult } from './useSki'
@@ -105,7 +106,7 @@ export default function SkiApp() {
   return (
     <div className="sk-app">
       <header className="sk-top">
-        <h1>Ski</h1>
+        <h1><MountainSnow size={28} aria-hidden /> Ski</h1>
         <p className="sk-status" role="status">
           {offline ? 'No connection. Showing the last saved plan.' : weather ? `Forecast from ${timeOf(weather.at)}` : failed ? 'Couldn’t load the forecast.' : ''}
         </p>
@@ -121,6 +122,7 @@ export default function SkiApp() {
           <nav className="sk-trips" aria-label="Trips">
             {trips.map((t) => (
               <button key={t.id} className="sk-trip" aria-current={t === trip ? 'true' : undefined} onClick={() => setPicked(t.id)}>
+                <Picture photo={tripPhoto(t)} sizes="(min-width: 900px) 250px, 50vw" />
                 <span className="sk-count">{countdown(t, today)}</span>
                 <b>{t.name}</b>
                 <span className="sk-dates">{t.start && t.end ? range(t.start, t.end) : 'When it’s good'}</span>
@@ -155,6 +157,20 @@ export default function SkiApp() {
   )
 }
 
+/** Fills whatever it's in. Only decoration: the place is named beside it. */
+function Picture({ photo, sizes }: { photo?: Photo; sizes: string }) {
+  if (!photo) return null
+  const url = `/ski/photos/${photo.file}`
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- already sized and compressed
+    <img key={url} className="sk-photo" src={`${url}.webp`} srcSet={`${url}-small.webp 640w, ${url}.webp ${photo.width}w`} sizes={sizes} style={{ objectPosition: photo.focus }} alt="" />
+  )
+}
+
+const Credit = ({ photo }: { photo: Photo }) => (
+  <small>{photo.place}. <a href={photo.source} target="_blank" rel="noreferrer">Photo: {photo.by}, {photo.license}</a></small>
+)
+
 /** Ten days of new snow at a trip's mountain. */
 function Spark({ days, today }: { days?: DayWeather[]; today: string }) {
   if (!days) return null
@@ -181,7 +197,7 @@ function Login({ login }: { login: (password: string) => Promise<LoginResult> })
     setError(result === 'wrong' ? 'That password isn’t right.' : 'Couldn’t reach the site. Try again.')
   }
   return (
-    <div className="sk-center">
+    <div className="sk-center sk-gate">
       <form className="sk-login" onSubmit={submit}>
         <h1>Ski</h1>
         <label htmlFor="sk-password">Your site admin password, the same as for Sparx. You only enter it once on each device.</label>
@@ -189,6 +205,7 @@ function Login({ login }: { login: (password: string) => Promise<LoginResult> })
         {error && <p className="sk-error" role="alert">{error}</p>}
         <button className="sk-primary" disabled={busy || !password}>{busy ? 'Checking…' : 'Open'}</button>
       </form>
+      <Credit photo={SIGN_IN} />
     </div>
   )
 }
@@ -204,31 +221,40 @@ function TripView({ trip, weather, today, send }: { trip: Trip; weather: Weather
   const history = useSeason(mountains(trip), today)
   const stations = useStations()
   const open = trip.todos.filter((t) => !t.done).length
-  const tabs: [Tab, string][] = [
-    ['weather', 'Weather'],
-    ['snow', 'Snow'],
-    ...(trip.days.length ? [['plan', 'Plan'] as [Tab, string]] : []),
-    ['map', 'Map'],
-    ['todo', open ? `To do (${open})` : 'To do'],
-    ...(trip.bookings.length || trip.tips.length || trip.links.length ? [['bookings', 'Details'] as [Tab, string]] : []),
-    ...(trip.costs.length ? [['costs', 'Costs'] as [Tab, string]] : []),
+  const tabs: [Tab, string, LucideIcon][] = [
+    ['weather', 'Weather', CloudSun],
+    ['snow', 'Snow', Snowflake],
+    ...(trip.days.length ? [['plan', 'Plan', CalendarDays] as [Tab, string, LucideIcon]] : []),
+    ['map', 'Map', MapIcon],
+    ['todo', 'To do', ListChecks],
+    ...(trip.bookings.length || trip.tips.length || trip.links.length ? [['bookings', 'Details', Info] as [Tab, string, LucideIcon]] : []),
+    ...(trip.costs.length ? [['costs', 'Costs', Wallet] as [Tab, string, LucideIcon]] : []),
   ]
+  const [planned, setPlanned] = useState<Day>()
+  // On the Plan tab the picture follows the day you pick.
+  const photo = (tab === 'plan' && planned && dayPhoto(trip, planned)) || tripPhoto(trip)
   return (
     <section className="sk-main" aria-label={trip.name}>
-      <div className="sk-head">
+      <div className="sk-hero">
+        <Picture photo={photo} sizes="(min-width: 900px) 1200px, 100vw" />
         <h2>{trip.place || trip.name}</h2>
         {trip.summary && <p>{trip.summary}</p>}
+        {photo && <Credit photo={photo} />}
       </div>
       <div className="sk-tabs" role="tablist">
-        {tabs.map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>
+        {tabs.map(([id, label, Icon]) => (
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+            <Icon size={21} aria-hidden />
+            <span>{label}</span>
+            {id === 'todo' && open > 0 && <b aria-label={`${open} left`}>{open}</b>}
+          </button>
         ))}
       </div>
       <div className="sk-panel" role="tabpanel">
         {tab === 'weather' && <WeatherTab trip={trip} weather={weather} today={today} />}
         {tab === 'snow' && <SnowTab trip={trip} weather={weather} today={today} history={history} stations={stations} />}
         {tab === 'map' && <MapTab trip={trip} weather={weather} today={today} />}
-        {tab === 'plan' && <PlanTab trip={trip} weather={weather} today={today} />}
+        {tab === 'plan' && <PlanTab trip={trip} weather={weather} today={today} picked={planned?.date} onPick={setPlanned} />}
         {tab === 'todo' && <TodoTab trip={trip} today={today} send={send} />}
         {tab === 'bookings' && <DetailsTab trip={trip} />}
         {tab === 'costs' && <CostsTab trip={trip} />}
@@ -368,15 +394,14 @@ function MapTab({ trip, weather, today }: { trip: Trip; weather: Weather | null;
   )
 }
 
-function PlanTab({ trip, weather, today }: { trip: Trip; weather: Weather | null; today: string }) {
+function PlanTab({ trip, weather, today, picked, onPick }: { trip: Trip; weather: Weather | null; today: string; picked?: string; onPick: (day: Day) => void }) {
   const first = trip.days.find((d) => d.date === today) ?? trip.days[0]
-  const [date, setDate] = useState(first.date)
-  const day = trip.days.find((d) => d.date === date) ?? first
+  const day = trip.days.find((d) => d.date === picked) ?? first
   return (
     <div className="sk-plan">
       <div className="sk-dates-row" role="group" aria-label="Day">
         {trip.days.map((d) => (
-          <button key={d.date} aria-pressed={d === day} className={d.ski ? 'sk-is-ski' : ''} onClick={() => setDate(d.date)}>
+          <button key={d.date} aria-pressed={d === day} className={d.ski ? 'sk-is-ski' : ''} onClick={() => onPick(d)}>
             <small>{d.date === today ? 'Today' : weekday(d.date)}</small>
             <b>{fmt(d.date, { day: 'numeric' })}</b>
             <span>{d.title}</span>
