@@ -72,16 +72,21 @@ export const memory: Memory = {
   },
 }
 
-// One row says when the next run may start, so two visits can't start it twice.
-const NEXT = 'next-refresh'
+// One row for each job says when it may next start, so two callers can't both start it.
 
-export const setNextRun = (at: number) => prisma.snowMemory.upsert({ where: { key: NEXT }, update: { value: at }, create: { key: NEXT, value: at } })
+export const setNext = (job: string, at: number) => prisma.snowMemory.upsert({ where: { key: job }, update: { value: at }, create: { key: job, value: at } })
 
-/** True for exactly one caller once a run is due. It holds the job until `until`. */
-export async function claimRun(now: number, until: number): Promise<boolean> {
+export async function readNext(job: string): Promise<number | null> {
+  await ensureTables()
+  const row = await prisma.snowMemory.findUnique({ where: { key: job } })
+  return typeof row?.value === 'number' ? row.value : null
+}
+
+/** True for exactly one caller once a job is due. It holds the job until `until`. */
+export async function claim(job: string, now: number, until: number): Promise<boolean> {
   await ensureTables()
   const rows = await prisma.$queryRaw<{ key: string }[]>`
-    INSERT INTO "snow_memory" ("key", "value") VALUES (${NEXT}, to_jsonb(${until}::double precision))
+    INSERT INTO "snow_memory" ("key", "value") VALUES (${job}, to_jsonb(${until}::double precision))
     ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value"
     WHERE ("snow_memory"."value")::text::double precision <= ${now}::double precision
     RETURNING "key"`

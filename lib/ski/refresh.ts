@@ -6,7 +6,7 @@ import { readConditions, readSki, saveConditions } from './store'
 /** Whose day it is. A phone in another zone sorts out the difference itself. */
 const HOME = 'America/Toronto'
 
-/** Part of the twice-daily run (lib/snow/run.ts): saves fresh weather and snow for /ski. */
+/** Saves fresh weather and snow for /ski, every three hours (lib/snow/run.ts). */
 export async function refreshSki(now: Date): Promise<void> {
   const [{ trips }, before] = await Promise.all([readSki(), readConditions()])
   if (trips.length === 0) return

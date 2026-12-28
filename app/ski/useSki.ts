@@ -7,7 +7,7 @@ import { fetchPast, fetchRuns, fetchSoFar, winterNow } from '@/lib/ski/season'
 import { fetchForecasts, fetchTypical, spotKey, type Typical } from '@/lib/ski/weather'
 import type { StationReading } from '@/lib/snow/stations'
 
-// The page's data. The site saves fresh weather and snow twice a day; the phone
+// The page's data. The site saves fresh weather and snow every three hours; the phone
 // starts from that and tops it up from the weather service while the page is open.
 // All of it is also kept on the phone, so the plan still opens on a mountain with
 // no signal.
@@ -60,7 +60,7 @@ const forget = () => drop([TRIPS_KEY, WEATHER_KEY, TYPICAL_KEY, SEASON_KEY, STAT
 let asked = 0
 let answer: Promise<void> = Promise.resolve()
 
-/** Takes in what the site saved on its last twice-daily run, where that's newer than what's on the phone. */
+/** Takes in what the site last saved, where that's newer than what's on the phone. */
 function takeSaved(): Promise<void> {
   if (Date.now() - asked < 5 * MINUTE) return answer
   asked = Date.now()

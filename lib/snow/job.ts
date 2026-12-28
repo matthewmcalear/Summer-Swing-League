@@ -4,7 +4,7 @@ import { dailySnow, learnedDepth, mapCell, projectDepth, projectSnowpack, refitF
 import { SEASON_DAYS, addDays, dayIndex, indexDate, localNow, winterOf } from './season'
 import { fetchDepth, fetchForecasts, fetchSnowpack } from './sources'
 
-// Builds everything the page shows. Runs twice a day (see app/api/snow/run) and
+// Builds everything the page shows. Runs twice a day (see run.ts) and
 // the result is saved, so opening the page never calls a weather service.
 
 /** cm of snowfall in the models per mm of water. */

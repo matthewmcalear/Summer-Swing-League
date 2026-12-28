@@ -1,5 +1,5 @@
-// Weather and snow for every place on /ski, gathered in one go: twice a day on the
-// server (see refresh.ts), so the page opens with fresh numbers on any phone.
+// Weather and snow for every place on /ski, gathered in one go: every three hours on
+// the server (see refresh.ts), so the page opens with fresh numbers on any phone.
 
 import type { Spot, Trip } from './model'
 import { fetchPast, fetchRuns, fetchSoFar, mountains, winterNow, type Runs, type Winters } from './season'

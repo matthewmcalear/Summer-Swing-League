@@ -1,11 +1,10 @@
 name: Snow forecast
-# Asks sslgolf.com to refresh /snow and /ski twice a day, after the main forecast
-# models are out: 4:40 am and 4:40 pm in Montreal, an hour later in summer.
-# Results go in the site's database, so nothing is committed or deployed.
+# A backup for the clock in lib/snow/run.ts, which refreshes /ski and /snow on the
+# server. GitHub starts these hours late, and the site ignores them unless something
+# is due. Results go in the site's database, so nothing is committed or deployed.
 on:
   schedule:
-    - cron: '40 9 * * *'
-    - cron: '40 21 * * *'
+    - cron: '50 */3 * * *'
   workflow_dispatch:
 permissions: {}
 jobs:
