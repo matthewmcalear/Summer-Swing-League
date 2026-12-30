@@ -1,6 +1,16 @@
 // What the resort itself says is open, from the small files behind its own report
 // page. The phone reads them straight from the resort, so nothing goes through us.
 
+/** Snow the resort has measured, in centimetres. */
+export interface SnowCount {
+  overnight: number | null
+  day: number | null
+  week: number | null
+  base: number | null
+  /** When the resort last changed it. */
+  at: number | null
+}
+
 export interface ResortReport {
   /** Centimetres. */
   overnight: number | null
@@ -37,17 +47,20 @@ const when = (v: unknown) => {
 }
 const opened = (raw: Raw, prefix: string) => Object.fromEntries(Object.entries(raw).flatMap(([k, v]) => (k.startsWith(prefix) ? [[k.slice(prefix.length), plain(v).toLowerCase() === 'open']] : [])))
 
+export const readCount = (snow: Raw): SnowCount => ({ overnight: num(snow.newSnowOvernight), day: num(snow.newSnow24), week: num(snow.newSnow7days), base: num(snow.snowPack), at: when(snow.saveDate) })
+
 export function readReport(snow: Raw, lifts: Raw, areas: Raw): ResortReport {
+  const { overnight, week, base, at } = readCount(snow)
   return {
-    overnight: num(snow.newSnowOvernight),
-    week: num(snow.newSnow7days),
-    base: num(snow.snowPack),
+    overnight,
+    week,
+    base,
     runsOpen: num(snow.runsOpen),
     runsGroomed: num(snow.runsGroomed),
     bestGroomed: plain(snow.runOfTheDay).slice(0, 40),
     lifts: opened(lifts, 'liftStatus'),
     areas: opened(areas, 'bowlStatus'),
-    snowAt: when(snow.saveDate),
+    snowAt: at,
     liftsAt: when(lifts.saveDate),
     areasAt: when(areas.saveDate),
   }
@@ -64,9 +77,12 @@ export async function fetchReport(folder: string): Promise<ResortReport> {
   return readReport(snow, lifts, areas)
 }
 
+/** Every lift is stopped: for the night, or for a storm. Then each slope is "closed" too, which says nothing about it. */
+export const allStopped = (report: ResortReport | null) => !!report && Object.keys(report.lifts).length > 0 && Object.values(report.lifts).every((on) => !on)
+
 /** Whether somewhere can be skied: its lifts turning and any of its slopes open. Null when the resort doesn't say. */
 export function isOpen(report: ResortReport | null, lifts: string[], areas: string[]): boolean | null {
-  if (!report) return null
+  if (!report || allStopped(report)) return null
   const known = [...lifts.map((l) => report.lifts[l]), ...areas.map((a) => report.areas[a])]
   if (known.length === 0 || known.some((x) => x === undefined)) return null
   return lifts.every((l) => report.lifts[l]) && (areas.length === 0 || areas.some((a) => report.areas[a]))

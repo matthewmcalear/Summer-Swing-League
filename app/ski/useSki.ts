@@ -83,19 +83,30 @@ function takeSaved(): Promise<void> {
   return answer
 }
 
-/** Runs now, every so often while the page is showing, and whenever it's opened again. */
-function whileOpen(update: () => Promise<void>, every: number): () => void {
+const ASKED = 'ski:update'
+
+/** Someone pressed Update: everything is asked for again, however new it is. The site's own copy and /snow follow. */
+export function updateNow(): void {
+  window.dispatchEvent(new Event(ASKED))
+  fetch('/api/snow/run?now', { method: 'POST' }).catch(() => {})
+}
+
+/** Runs now, every so often while the page is showing, whenever it's opened again, and when it's asked for. */
+function whileOpen(update: (now?: boolean) => Promise<void>, every: number): () => void {
   const wake = () => {
     if (document.visibilityState === 'visible') void update()
   }
+  const ask = () => void update(true)
   void update()
   const timer = setInterval(wake, every)
   document.addEventListener('visibilitychange', wake)
   window.addEventListener('online', wake)
+  window.addEventListener(ASKED, ask)
   return () => {
     clearInterval(timer)
     document.removeEventListener('visibilitychange', wake)
     window.removeEventListener('online', wake)
+    window.removeEventListener(ASKED, ask)
   }
 }
 
@@ -185,6 +196,7 @@ export function useTrips() {
 export function useWeather(trips: Trip[] | undefined) {
   const [weather, setWeather] = useState<Weather | null>(null)
   const [failed, setFailed] = useState(false)
+  const [busy, setBusy] = useState(false)
   const wanted = JSON.stringify(uniqueSpots((trips ?? []).flatMap((t) => t.spots)))
 
   useEffect(() => {
@@ -196,12 +208,13 @@ export function useWeather(trips: Trip[] | undefined) {
       if (kept && live) setWeather(kept)
       return kept
     }
-    const update = async () => {
+    const update = async (now = false) => {
       show()
+      if (now) setBusy(true)
       await takeSaved()
       const kept = show()
       const complete = !!kept && list.every((s) => kept.places[spotKey(s)])
-      if (complete && Date.now() - kept.at < WEATHER_MAX_AGE) return
+      if (!now && complete && Date.now() - kept.at < WEATHER_MAX_AGE) return
       try {
         const next = { places: Object.fromEntries(await fetchForecasts(list)), at: Date.now() }
         save(WEATHER_KEY, next)
@@ -211,6 +224,8 @@ export function useWeather(trips: Trip[] | undefined) {
         setFailed(false)
       } catch {
         if (live) setFailed(true)
+      } finally {
+        if (live && now) setBusy(false)
       }
     }
     const stop = whileOpen(update, MINUTE)
@@ -220,7 +235,7 @@ export function useWeather(trips: Trip[] | undefined) {
     }
   }, [wanted])
 
-  return { weather, failed }
+  return { weather, failed, busy }
 }
 
 /** Earlier winters never change, so each stay is only looked up once per phone. */
@@ -280,14 +295,14 @@ export function useSeason(spots: Spot[], today: string) {
     const fresh = (x: { at: number } | undefined) => !!x && Date.now() - x.at < SEASON_MAX_AGE
     const named = <T, U>(found: Record<string, T>, as: (x: T) => U) => Object.fromEntries(Object.entries(found).map(([k, v]) => [k, as(v)]))
 
-    const update = async () => {
+    const update = async (now = false) => {
       show()
       await takeSaved()
       const have = show()
       const without = (ok: (key: string) => boolean) => list.filter((s) => !ok(spotKey(s)))
       const past = without((k) => have.past[k]?.upTo === winter - 1)
-      const soFar = without((k) => have.soFar[k]?.today === today && fresh(have.soFar[k]))
-      const runs = without((k) => have.runs[k]?.from === today && fresh(have.runs[k]))
+      const soFar = without((k) => !now && have.soFar[k]?.today === today && fresh(have.soFar[k]))
+      const runs = without((k) => !now && have.runs[k]?.from === today && fresh(have.runs[k]))
       const results = await Promise.allSettled([
         past.length > 0 && fetchPast(past, winter).then((r) => keep({ past: named(r, (winters) => ({ upTo: winter - 1, winters })) })),
         soFar.length > 0 && fetchSoFar(soFar, winter, today).then((r) => keep({ soFar: named(r, (snow) => ({ today, at: Date.now(), snow })) })),
@@ -311,12 +326,12 @@ export function useStations(): StationReading[] {
   const [stations, setStations] = useState<StationReading[]>([])
   useEffect(() => {
     let live = true
-    const update = async () => {
+    const update = async (now = false) => {
       const kept = load<{ at: number; stations: StationReading[] }>(STATIONS_KEY)
       if (kept && live) setStations(kept.stations)
-      if (kept && Date.now() - kept.at < WEATHER_MAX_AGE) return
+      if (!now && kept && Date.now() - kept.at < WEATHER_MAX_AGE) return
       try {
-        const res = await fetch('/api/snow/stations')
+        const res = await fetch('/api/snow/stations', { cache: now ? 'reload' : 'default' })
         if (!res.ok) return
         const { stations: next } = (await res.json()) as { stations: StationReading[] }
         save(STATIONS_KEY, { at: Date.now(), stations: next })
@@ -360,10 +375,10 @@ export function useResort(id: string, folder: string, lat: number, lon: number):
       const have = load<Resort>(RESORT_KEY)
       return have?.id === id ? have : null
     }
-    const update = async () => {
+    const update = async (now = false) => {
       const have = kept()
       if (have && live) setResort(have)
-      if (have && Date.now() - have.at < 5 * MINUTE) return
+      if (!now && have && Date.now() - have.at < 5 * MINUTE) return
       const [report, avalanche, outlook] = await Promise.allSettled([fetchReport(folder), fetchAvalanche(lat, lon), fetchOutlook()])
       if ([report, avalanche, outlook].every((r) => r.status === 'rejected')) return // no signal: the last report stays
       const rated = avalanche.status === 'fulfilled'

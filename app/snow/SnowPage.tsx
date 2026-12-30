@@ -2,11 +2,12 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { after, connection } from 'next/server'
 import { Suspense } from 'react'
-import { trips, type DepthTrip, type SnowTrip, type SnowpackTrip } from '@/lib/snow/config'
+import { trips, type DepthTrip, type Resort, type SnowTrip, type SnowpackTrip } from '@/lib/snow/config'
 import { dateSpan, shareText, shortDate } from '@/lib/snow/chart'
 import type { DepthView, NewSnow, Score, SnowpackView, TripView } from '@/lib/snow/job'
 import type { Range } from '@/lib/snow/math'
 import { LATE, catchUp } from '@/lib/snow/run'
+import { resortCount } from '@/lib/snow/resort-count'
 import { dayIndex, localNow } from '@/lib/snow/season'
 import { readView } from '@/lib/snow/store'
 import Areas from './Areas'
@@ -15,6 +16,7 @@ import LineChart from './LineChart'
 import Resorts from './Resorts'
 import ShareButton from './ShareButton'
 import SnowMap from './SnowMap'
+import UpdateButton from './UpdateButton'
 
 const HOUR = 3_600_000
 
@@ -51,7 +53,12 @@ export default function SnowPage({ trip }: { trip: SnowTrip }) {
   )
 }
 
-const when = (iso: string, timeZone = 'America/Toronto') =>
+/** Home time, except during the trip. */
+const clock = (trip: SnowTrip) => {
+  const { date } = localNow(new Date(), trip.timezone)
+  return date >= trip.start && date <= trip.end ? trip.timezone : 'America/Toronto'
+}
+const when = (iso: string, timeZone: string) =>
   new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone, timeZoneName: 'short' }).format(new Date(iso))
 
 async function latest(trip: SnowTrip): Promise<{ view: TripView | null; age: number }> {
@@ -77,7 +84,7 @@ async function Loaded({ trip }: { trip: SnowTrip }) {
           <h2>{trip.title}</h2>
           <p>
             {dateSpan(trip.start, trip.end)}
-            <span>Updated {when(view.madeAt)}</span>
+            <UpdateButton key={view.madeAt} trip={trip.id} made={view.madeAt} when={when(view.madeAt, clock(trip))} />
           </p>
         </div>
         <ShareButton title={`${trip.title} snow forecast`} text={shareText(trip, view)} path={trip === trips[0] ? '/snow' : `/snow/${trip.id}`} image={`/snow/share/${trip.id}.png?v=${Date.parse(view.madeAt)}`} />
@@ -111,6 +118,28 @@ function Totals({ snow, trip }: { snow: NewSnow; trip: SnowTrip }) {
         </div>
       )}
     </dl>
+  )
+}
+
+/** Snow the resort has measured so far. */
+async function Counted({ resort, timeZone }: { resort: Resort; timeZone: string }) {
+  const count = await resortCount(resort.count!)
+  if (!count) return null
+  const parts = [['Last night', count.overnight], ['24 hours', count.day], ['7 days', count.week], ['Base', count.base]] as const
+  if (parts.every(([, cm]) => cm === null)) return null
+  return (
+    <div className="sn-counted">
+      <h4>Measured at the resort</h4>
+      <dl>
+        {parts.map(([name, cm]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{cm === null ? '–' : `${cm} cm`}</dd>
+          </div>
+        ))}
+      </dl>
+      {count.at && <p className="sn-sub">{when(new Date(count.at).toISOString(), timeZone)}</p>}
+    </div>
   )
 }
 
@@ -150,6 +179,11 @@ function Rockies({ trip, view }: { trip: SnowpackTrip; view: SnowpackView }) {
                       <>
                         <Totals snow={snow} trip={trip} />
                         <Bars days={snow.days.slice(0, 14)} top={top} start={trip.start} end={trip.end} name={r.name} />
+                        {r.count && (
+                          <Suspense fallback={null}>
+                            <Counted resort={r} timeZone={clock(trip)} />
+                          </Suspense>
+                        )}
                       </>
                     ),
                   },
@@ -216,6 +250,7 @@ function Selva({ trip, view }: { trip: DepthTrip; view: DepthView }) {
         <section className="sn-card">
           <h3>New snow around the Dolomites</h3>
           <SnowMap cells={view.map} labels={trip.labels} until={shortDate(trip.end)} />
+          {view.mapAt && <p className="sn-sub">Map from {when(view.mapAt, clock(trip))}.</p>}
         </section>
       </div>
     </>

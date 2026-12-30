@@ -9,7 +9,7 @@ import { hillDays, type HillPlace } from '@/lib/ski/hills'
 import { FERNIE } from '@/lib/ski/hills/fernie'
 import { steepness, type Level } from '@/lib/ski/hills/hill'
 import { addDays, type Spot, type Trip } from '@/lib/ski/model'
-import { isOpen } from '@/lib/ski/resort'
+import { allStopped, isOpen } from '@/lib/ski/resort'
 import { sky } from '@/lib/ski/weather'
 import { cm, daysAt, deg, fmt, longDay, weekday } from './format'
 import { useResort } from './useSki'
@@ -37,6 +37,8 @@ const FROM: Record<FirstChair['from'], string> = { measured: 'fell overnight', r
 const LEVELS: Record<Level, string> = { green: 'green', blue: 'blue', black: 'black', double: 'double black' }
 
 const localDay = (at: number) => new Date(at).toLocaleDateString('en-CA')
+/** Before the usual closing time, so stopped lifts mean something's wrong. */
+const isDaytime = (at: number | null) => !!at && new Date(at).getHours() >= 9 && new Date(at).getHours() < 15
 const hoursOld = (at: number | null, now: number) => (at ? (now - at) / 3_600_000 : Infinity)
 const timeOf = (at: number, today: string) => {
   const d = new Date(at)
@@ -57,7 +59,8 @@ export default function HillTab({ trip, hill, spot, weather, today }: { trip: Tr
   const fresh = report && resort && hoursOld(report.areasAt ?? report.liftsAt, resort.at) < 20 ? report : null
   const numbers = useMemo(() => new Map(guide.areas.map((a, i) => [a.id, i + 1])), [guide])
   const areas = useMemo(() => guide.areas.filter((a) => a.group === group), [guide, group])
-  const shutKey = fresh ? Object.entries(guide.liftNames).flatMap(([name, key]) => (fresh.lifts[key] === false ? [name] : [])).join('|') : ''
+  const stopped = allStopped(fresh)
+  const shutKey = fresh && !stopped ? Object.entries(guide.liftNames).flatMap(([name, key]) => (fresh.lifts[key] === false ? [name] : [])).join('|') : ''
   const shut = useMemo(() => (shutKey ? shutKey.split('|') : []), [shutKey])
 
   const days = daysAt(weather, spot)
@@ -80,7 +83,7 @@ export default function HillTab({ trip, hill, spot, weather, today }: { trip: Tr
     mapBox.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
-  const lifts = fresh && Object.values(fresh.lifts)
+  const lifts = fresh && !stopped && Object.values(fresh.lifts)
 
   return (
     <div className="sk-guide">
@@ -149,6 +152,7 @@ export default function HillTab({ trip, hill, spot, weather, today }: { trip: Tr
             {report.snowAt && <span>From the resort, {timeOf(report.snowAt, today)}.</span>}
             {report.bestGroomed && <span>Their pick of the groomed runs: {report.bestGroomed}.</span>}
             {shut.length > 0 && <span>Not running: {shut.join(', ')}.</span>}
+            {stopped && <span>{isDaytime(fresh!.liftsAt) ? 'No lifts were running then.' : 'The lifts are closed for the night.'} They usually run {guide.hours}.</span>}
           </p>
         </section>
       )}

@@ -58,6 +58,8 @@ export interface Guide {
   report: string
   /** The resort's lift names in those files, for the names on the map. */
   liftNames: Record<string, string>
+  /** When the lifts run. */
+  hours: string
   patrol: string
   safety: { title: string; text: string }[]
   links: { label: string; url: string }[]

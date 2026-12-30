@@ -239,6 +239,7 @@ export const FERNIE: Guide = {
     'Haul Back T-bar': 'HaulBack',
     'Mighty Moose': 'MightyMoose',
   },
+  hours: '9:30 AM to 4:30 PM',
   patrol: '250-423-2426',
   safety: [
     { title: 'No deep trees alone', text: 'Snow stays loose around the trunks. If you fall in headfirst, it’s very hard to get out without help.' },

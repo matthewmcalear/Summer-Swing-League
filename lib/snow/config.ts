@@ -14,8 +14,10 @@ export interface Place {
 export interface Resort extends Place {
   /** New snow in cm for each mm of water the models forecast. */
   factor: number
-  /** The resort's own snow report. We link to it, never read it. */
+  /** The resort's own snow report. */
   report: string
+  /** The numbers behind that report, where the resort publishes them. Shown beside the forecast, never mixed into it. */
+  count?: string
 }
 
 export interface Station extends Place {
@@ -80,13 +82,13 @@ const TRIPS: SnowTrip[] = [
         id: 'golden',
         name: 'Golden',
         station: { id: 'golden', name: 'Caribou Creek', code: '2A31P', lat: 51.109, lon: -117.228, elev: 2201, factor: 1.24 },
-        resorts: [{ id: 'kicking-horse', name: 'Kicking Horse', lat: 51.298, lon: -117.048, elev: 2100, factor: 1.8, report: 'https://kickinghorseresort.com/conditions/snow-report/' }],
+        resorts: [{ id: 'kicking-horse', name: 'Kicking Horse', lat: 51.298, lon: -117.048, elev: 2100, factor: 1.8, report: 'https://kickinghorseresort.com/conditions/snow-report/', count: 'https://kickinghorseresort.com/wp-content/themes/kallyas-child/reportData/snowReport.json' }],
       },
       {
         id: 'fernie',
         name: 'Fernie',
         station: { id: 'fernie', name: 'Morrissey Ridge', code: '2C09Q', lat: 49.447, lon: -114.975, elev: 1860, factor: 1.5 },
-        resorts: [{ id: 'fernie-resort', name: 'Fernie', lat: 49.462, lon: -115.087, elev: 1700, factor: 2.5, report: 'https://skifernie.com/conditions/snow-report/' }],
+        resorts: [{ id: 'fernie-resort', name: 'Fernie', lat: 49.462, lon: -115.087, elev: 1700, factor: 2.5, report: 'https://skifernie.com/conditions/snow-report/', count: 'https://skifernie.com/wp-content/themes/kallyas-child/reportData/snowReport.json' }],
       },
       {
         id: 'banff',

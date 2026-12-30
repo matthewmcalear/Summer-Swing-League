@@ -50,7 +50,12 @@ body:has(.ski) main { max-width: none; padding: 0; }
 .sk-top { display: flex; align-items: center; gap: 14px; padding: calc(env(safe-area-inset-top) + 12px) 16px 12px; background: var(--deep); color: #fff; }
 .sk-top h1 { display: flex; align-items: center; gap: 9px; font-size: 32px; }
 .sk-top h1 svg { color: #8fc5f4; }
-.sk-status { flex: 1; min-width: 0; font-size: 14px; line-height: 1.25; color: #cfe0ec; }
+.sk-update { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 44px; margin-right: auto; padding: 0 4px; text-align: left; color: #cfe0ec !important; }
+.sk-update svg { flex: none; }
+.sk-update span { font-size: 14px; line-height: 1.2; }
+.sk-update small { display: block; font-size: 14px; }
+.sk-turning { animation: sk-turn 1s linear infinite; }
+@keyframes sk-turn { to { rotate: 360deg; } }
 .sk-top .sk-ghost { background: transparent; border-color: rgba(255, 255, 255, .4); color: #fff; }
 .sk-problem { padding: 10px 16px; background: var(--poor); color: var(--poor-ink); }
 
@@ -75,7 +80,7 @@ body:has(.ski) main { max-width: none; padding: 0; }
 .sk-trip::before { background: linear-gradient(rgba(8, 24, 36, .3), rgba(8, 24, 36, .22) 25%, rgba(8, 24, 36, .72) 55%, rgba(8, 24, 36, .88)); }
 .sk-hero::before { background: linear-gradient(rgba(8, 24, 36, .1), rgba(8, 24, 36, .72) 48%, rgba(8, 24, 36, .86)); }
 @media (hover: hover) { .sk-trip:hover .sk-photo { scale: 1.05; } }
-@media (prefers-reduced-motion: reduce) { .sk-photo { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .sk-photo { animation: none; transition: none; } .sk-turning { animation-duration: 6s; } }
 
 /* One trip */
 .sk-main { min-width: 0; }

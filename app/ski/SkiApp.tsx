@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
-import { CalendarDays, Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, ExternalLink, Info, ListChecks, Map as MapIcon, Mountain, MountainSnow, Plus, Snowflake, Sun, Trash2, X, type LucideIcon } from 'lucide-react'
+import { CalendarDays, Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, ExternalLink, Info, ListChecks, Map as MapIcon, Mountain, MountainSnow, Pencil, RefreshCw, Snowflake, Sun, Trash2, X, type LucideIcon } from 'lucide-react'
 import { addDays, daysBetween, parseImport, sortTrips, when, type Action, type Day, type Trip } from '@/lib/ski/model'
 import { FORECAST_DAYS, ROUGH_AFTER, freshSnow, nextGoodDay, rainOn, sky, snowNeeded, verdict, type DayWeather } from '@/lib/ski/weather'
 import { camFor } from '@/lib/ski/cams'
@@ -15,7 +15,7 @@ import { SIGN_IN, dayPhoto, tripPhoto, type Photo } from '@/lib/ski/photos'
 import { cm, daysAt, deg, fmt, longDay, monthDay, plural, range, weekday } from './format'
 import SnowTab, { Cameras } from './SnowTab'
 import { keepForLater } from './offline'
-import { useSeason, useStations, useTrips, useTypical, useWeather, type LoginResult } from './useSki'
+import { updateNow, useSeason, useStations, useTrips, useTypical, useWeather, type LoginResult } from './useSki'
 
 // Leaflet needs a browser, and only some tabs show a map.
 const TripMap = dynamic(() => import('./TripMap'), { ssr: false, loading: () => <div className="sk-map" /> })
@@ -78,7 +78,7 @@ function headline(trip: Trip, weather: Weather | null, today: string): string {
 export default function SkiApp() {
   const today = useSyncExternalStore(noop, localToday, () => null)
   const { data, phase, offline, refresh, login, change } = useTrips()
-  const { weather, failed } = useWeather(data?.trips)
+  const { weather, failed, busy } = useWeather(data?.trips)
   const [picked, setPicked] = useState<string | null>(null)
   const [pasting, setPasting] = useState(false)
   const [problem, setProblem] = useState('')
@@ -112,11 +112,15 @@ export default function SkiApp() {
     <div className="sk-app">
       <header className="sk-top">
         <h1><MountainSnow size={28} aria-hidden /> Ski</h1>
-        <p className="sk-status" role="status">
-          {offline ? 'No connection. Showing the last saved plan.' : weather ? `Forecast from ${timeOf(weather.at)}` : failed ? 'Couldn’t load the forecast.' : ''}
-        </p>
+        <button className="sk-update" onClick={updateNow} disabled={busy} title="Update the snow reports and forecasts">
+          <RefreshCw size={18} className={busy ? 'sk-turning' : undefined} aria-hidden />
+          <span role="status">
+            {busy ? 'Updating…' : offline ? 'No connection' : failed ? 'Couldn’t update' : weather ? 'Updated' : 'Loading…'}
+            {!busy && weather && <small>{offline || failed ? 'from ' : ''}{timeOf(weather.at)}</small>}
+          </span>
+        </button>
         <button className="sk-ghost" onClick={() => setPasting(true)}>
-          <Plus size={18} aria-hidden /> Add or update
+          <Pencil size={16} aria-hidden /> Edit trips
         </button>
       </header>
 
