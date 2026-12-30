@@ -1,11 +1,12 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import { useCallback, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
-import { CalendarDays, Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, ExternalLink, Info, ListChecks, Map as MapIcon, MountainSnow, Plus, Snowflake, Sun, Trash2, Wallet, X, type LucideIcon } from 'lucide-react'
+import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
+import { CalendarDays, Check, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, ExternalLink, Info, ListChecks, Map as MapIcon, Mountain, MountainSnow, Plus, Snowflake, Sun, Trash2, X, type LucideIcon } from 'lucide-react'
 import { addDays, daysBetween, parseImport, sortTrips, when, type Action, type Day, type Trip } from '@/lib/ski/model'
 import { FORECAST_DAYS, ROUGH_AFTER, freshSnow, nextGoodDay, rainOn, sky, snowNeeded, verdict, type DayWeather } from '@/lib/ski/weather'
 import { camFor } from '@/lib/ski/cams'
+import { hillDays, hillOn } from '@/lib/ski/hills'
 import type { Weather } from '@/lib/ski/conditions'
 import { dayStops } from '@/lib/ski/route'
 import { amountRange, costSummary } from '@/lib/ski/costs'
@@ -13,10 +14,14 @@ import { mountains } from '@/lib/ski/season'
 import { SIGN_IN, dayPhoto, tripPhoto, type Photo } from '@/lib/ski/photos'
 import { cm, daysAt, deg, fmt, longDay, monthDay, plural, range, weekday } from './format'
 import SnowTab, { Cameras } from './SnowTab'
+import { keepForLater } from './offline'
 import { useSeason, useStations, useTrips, useTypical, useWeather, type LoginResult } from './useSki'
 
 // Leaflet needs a browser, and only some tabs show a map.
 const TripMap = dynamic(() => import('./TripMap'), { ssr: false, loading: () => <div className="sk-map" /> })
+// Its map data is large, and only some trips go to a mountain that has one.
+const loadHill = () => import('./HillTab')
+const HillTab = dynamic(loadHill, { ssr: false, loading: () => <p className="sk-empty">Loading the map…</p> })
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -212,23 +217,40 @@ function Login({ login }: { login: (password: string) => Promise<LoginResult> })
 
 // ── One trip ─────────────────────────────────────────────────────────────────
 
-type Tab = 'weather' | 'snow' | 'map' | 'plan' | 'todo' | 'bookings' | 'costs'
+type Tab = 'weather' | 'snow' | 'hill' | 'map' | 'plan' | 'todo' | 'bookings'
+/** What each tab adds to the address, so it opens there again. The mountain's tab uses its own name. */
+const TABS: Tab[] = ['weather', 'snow', 'map', 'plan', 'todo', 'bookings']
 type Send = (action: Action) => Promise<boolean>
 
 function TripView({ trip, weather, today, send }: { trip: Trip; weather: Weather | null; today: string; send: Send }) {
-  const [tab, setTab] = useState<Tab>('weather')
+  const found = hillOn(trip)
+  const [tab, setTab] = useState<Tab>(() => {
+    const asked = window.location.hash.slice(1)
+    if (found && asked === found.hill.id) return 'hill'
+    if (TABS.includes(asked as Tab)) return asked as Tab
+    // On a day at a mountain with a guide, that's what the page is for.
+    return found && hillDays(trip, found.hill).some((d) => d.date === today) ? 'hill' : 'weather'
+  })
+  const open = (next: Tab) => {
+    setTab(next)
+    window.history.replaceState(null, '', `#${next === 'hill' ? found?.hill.id : next}`)
+  }
+  const hillId = found?.hill.id
+  useEffect(() => {
+    if (hillId) void keepForLater(async () => (await loadHill()).readyMap(hillId))
+  }, [hillId])
   // Loaded with the trip, not with the Snow tab, so the charts are there when the signal isn't.
   const history = useSeason(mountains(trip), today)
   const stations = useStations()
-  const open = trip.todos.filter((t) => !t.done).length
+  const left = trip.todos.filter((t) => !t.done).length
   const tabs: [Tab, string, LucideIcon][] = [
     ['weather', 'Weather', CloudSun],
     ['snow', 'Snow', Snowflake],
+    ...(found ? [['hill', found.hill.name, Mountain] as [Tab, string, LucideIcon]] : []),
     ...(trip.days.length ? [['plan', 'Plan', CalendarDays] as [Tab, string, LucideIcon]] : []),
     ['map', 'Map', MapIcon],
     ['todo', 'To do', ListChecks],
-    ...(trip.bookings.length || trip.tips.length || trip.links.length ? [['bookings', 'Details', Info] as [Tab, string, LucideIcon]] : []),
-    ...(trip.costs.length ? [['costs', 'Costs', Wallet] as [Tab, string, LucideIcon]] : []),
+    ...(trip.bookings.length || trip.tips.length || trip.links.length || trip.costs.length ? [['bookings', 'Details', Info] as [Tab, string, LucideIcon]] : []),
   ]
   const [planned, setPlanned] = useState<Day>()
   // On the Plan tab the picture follows the day you pick.
@@ -243,21 +265,26 @@ function TripView({ trip, weather, today, send }: { trip: Trip; weather: Weather
       </div>
       <div className="sk-tabs" role="tablist">
         {tabs.map(([id, label, Icon]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => open(id)}>
             <Icon size={21} aria-hidden />
             <span>{label}</span>
-            {id === 'todo' && open > 0 && <b aria-label={`${open} left`}>{open}</b>}
+            {id === 'todo' && left > 0 && <b aria-label={`${left} left`}>{left}</b>}
           </button>
         ))}
       </div>
       <div className="sk-panel" role="tabpanel">
         {tab === 'weather' && <WeatherTab trip={trip} weather={weather} today={today} />}
         {tab === 'snow' && <SnowTab trip={trip} weather={weather} today={today} history={history} stations={stations} />}
+        {tab === 'hill' && found && <HillTab trip={trip} hill={found.hill} spot={found.spot} weather={weather} today={today} />}
         {tab === 'map' && <MapTab trip={trip} weather={weather} today={today} />}
         {tab === 'plan' && <PlanTab trip={trip} weather={weather} today={today} picked={planned?.date} onPick={setPlanned} />}
         {tab === 'todo' && <TodoTab trip={trip} today={today} send={send} />}
-        {tab === 'bookings' && <DetailsTab trip={trip} />}
-        {tab === 'costs' && <CostsTab trip={trip} />}
+        {tab === 'bookings' && (
+          <>
+            <DetailsTab trip={trip} />
+            {trip.costs.length > 0 && <Costs trip={trip} />}
+          </>
+        )}
       </div>
     </section>
   )
@@ -497,13 +524,14 @@ function DetailsTab({ trip }: { trip: Trip }) {
   )
 }
 
-function CostsTab({ trip }: { trip: Trip }) {
+function Costs({ trip }: { trip: Trip }) {
   const { paid, low, high } = costSummary(trip.costs)
   const all = paid + high
   const top = Math.max(1, ...trip.costs.map((c) => amountRange(c.amount)?.[1] ?? 0))
   const money = (n: number) => Math.round(n).toLocaleString('en-US')
   return (
-    <>
+    <section className="sk-costs-part">
+    <h3>Costs</h3>
     {all > 0 && (
       <div className="sk-paid">
         <p>
@@ -526,7 +554,7 @@ function CostsTab({ trip }: { trip: Trip }) {
       </tbody>
       {trip.total && <tfoot><tr><td>Total</td><td>{trip.total}</td><td /></tr></tfoot>}
     </table>
-    </>
+    </section>
   )
 }
 

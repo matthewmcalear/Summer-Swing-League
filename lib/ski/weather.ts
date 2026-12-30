@@ -12,6 +12,8 @@ export interface DayWeather {
   min: number
   /** New snow, cm. */
   snow: number
+  /** New snow between the lifts closing the day before and opening, cm: what's untracked in the morning. */
+  early?: number
   /** Rain, mm. */
   rain: number
   /** Strongest gust, km/h. */
@@ -59,7 +61,7 @@ export function forecastUrl(spots: Spot[]): string {
     longitude: spots.map((s) => s.lon).join(','),
     elevation: spots.map((s) => s.elev).join(','),
     daily: 'weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,rain_sum,showers_sum,wind_gusts_10m_max',
-    hourly: 'freezing_level_height',
+    hourly: 'freezing_level_height,snowfall',
     models: MODELS.join(','),
     timezone: 'auto',
     forecast_days: String(FORECAST_DAYS),
@@ -84,6 +86,21 @@ function pick(from: Values, name: string, i: number): number | null {
   return null
 }
 
+/** Lifts stop about 4 in the afternoon and start about 9. */
+const LAST_CHAIR = 'T16:00'
+const FIRST_CHAIR = 'T09:00'
+
+/** Snow from one afternoon to the next morning. Each hour's number is what fell in the hour before it. */
+function overnight(hourly: Values | undefined, date: string): number | null {
+  if (!hourly || !MODELS.some((m) => hourly[`snowfall_${m}`])) return null
+  const from = hourly.time.indexOf(`${addDays(date, -1)}${LAST_CHAIR}`)
+  const to = hourly.time.indexOf(`${date}${FIRST_CHAIR}`)
+  if (from < 0 || to < 0) return null
+  let cm = 0
+  for (let i = from + 1; i <= to; i++) cm += pick(hourly, 'snowfall', i) ?? 0
+  return cm
+}
+
 export function readForecast(reply: Reply, factor = 1): DayWeather[] {
   const { daily, hourly } = reply
   const noon = new Map((hourly?.time ?? []).map((t, i) => [t, i]))
@@ -94,6 +111,7 @@ export function readForecast(reply: Reply, factor = 1): DayWeather[] {
     const min = day('temperature_2m_min')
     if (max == null || min == null) return []
     const at = noon.get(`${date}T12:00`)
+    const early = overnight(hourly, date)
     return [
       {
         date,
@@ -101,6 +119,7 @@ export function readForecast(reply: Reply, factor = 1): DayWeather[] {
         max,
         min,
         snow: (day('snowfall_sum') ?? 0) * factor,
+        ...(early != null && { early: early * factor }),
         rain: (day('rain_sum') ?? 0) + (day('showers_sum') ?? 0),
         gust: day('wind_gusts_10m_max') ?? 0,
         freezing: hourly && at !== undefined ? pick(hourly, 'freezing_level_height', at) : null,

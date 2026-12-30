@@ -18,6 +18,12 @@ describe('forecast', () => {
     const days = readForecast({ daily, hourly: { time: [`${D}T00:00`, `${D}T12:00`], freezing_level_height_ecmwf_ifs: [null, null], freezing_level_height_gfs_global: [100, 1800] } } as never)
     expect(days).toEqual([{ date: D, code: 61, max: 3, min: 1, snow: 0, rain: 3.5, gust: 30, freezing: 1800 }])
   })
+  it('adds up the snow between one afternoon and the next morning', () => {
+    const time = [15, 16, 17, 23].map((h) => `${D}T${h}:00`).concat(['00', '08', '09', '10'].map((h) => `${addDays(D, 1)}T${h}:00`))
+    const hourly = { time, ...values('ecmwf_ifs', { snowfall: [9, 9, 1, 1, 1, null, 1, 9] }), ...values('gfs_global', { snowfall: [0, 0, 0, 0, 0, 0.5, 0, 0] }) }
+    const daily = { time: [D, addDays(D, 1)], ...values('ecmwf_ifs', { temperature_2m_max: [-5, -5], temperature_2m_min: [-9, -9], snowfall_sum: [20, 12] }) }
+    expect(readForecast({ daily, hourly } as never, 2).map((d) => d.early)).toEqual([undefined, 9])
+  })
   it('trusts the European model, and the American one only where that stops', () => {
     const daily = {
       time: [D, addDays(D, 1)],

@@ -5,6 +5,7 @@ import { NO_SEASON, mergeSeason, mergeWeather, uniqueSpots, type Conditions, typ
 import { applyAction, type Action, type SkiData, type Spot, type Trip } from '@/lib/ski/model'
 import { fetchPast, fetchRuns, fetchSoFar, winterNow } from '@/lib/ski/season'
 import { fetchForecasts, fetchTypical, spotKey, type Typical } from '@/lib/ski/weather'
+import { fetchAvalanche, fetchReport, type ResortReport } from '@/lib/ski/resort'
 import type { StationReading } from '@/lib/snow/stations'
 
 // The page's data. The site saves fresh weather and snow every three hours; the phone
@@ -17,6 +18,7 @@ const WEATHER_KEY = 'ski:weather:v2'
 const TYPICAL_KEY = 'ski:typical:v1'
 const SEASON_KEY = 'ski:season:v2'
 const STATIONS_KEY = 'ski:stations:v1'
+const RESORT_KEY = 'ski:resort:v1'
 /** When the newest saved copy this phone has taken in was made. */
 const SAVED_KEY = 'ski:saved:v1'
 /** From before the snow numbers changed. */
@@ -55,7 +57,7 @@ function drop(keys: string[]) {
   }
 }
 
-const forget = () => drop([TRIPS_KEY, WEATHER_KEY, TYPICAL_KEY, SEASON_KEY, STATIONS_KEY, SAVED_KEY, ...OLD_KEYS])
+const forget = () => drop([TRIPS_KEY, WEATHER_KEY, TYPICAL_KEY, SEASON_KEY, STATIONS_KEY, RESORT_KEY, SAVED_KEY, ...OLD_KEYS])
 
 let asked = 0
 let answer: Promise<void> = Promise.resolve()
@@ -329,4 +331,48 @@ export function useStations(): StationReading[] {
     }
   }, [])
   return stations
+}
+
+export interface Resort {
+  id: string
+  at: number
+  report: ResortReport | null
+  /** Avalanche Canada's rating outside the resort, and when it was read. */
+  avalanche: string | null
+  avalancheAt: number
+}
+
+/** What a resort says is open right now, asked for every few minutes while the page is showing. */
+export function useResort(id: string, folder: string, lat: number, lon: number): Resort | null {
+  const [resort, setResort] = useState<Resort | null>(null)
+  useEffect(() => {
+    let live = true
+    const kept = () => {
+      const have = load<Resort>(RESORT_KEY)
+      return have?.id === id ? have : null
+    }
+    const update = async () => {
+      const have = kept()
+      if (have && live) setResort(have)
+      if (have && Date.now() - have.at < 5 * MINUTE) return
+      const [report, avalanche] = await Promise.allSettled([fetchReport(folder), fetchAvalanche(lat, lon)])
+      if (report.status === 'rejected' && avalanche.status === 'rejected') return // no signal: the last report stays
+      const rated = avalanche.status === 'fulfilled'
+      const next: Resort = {
+        id,
+        at: Date.now(),
+        report: report.status === 'fulfilled' ? report.value : (have?.report ?? null),
+        avalanche: rated ? avalanche.value : (have?.avalanche ?? null),
+        avalancheAt: rated ? Date.now() : (have?.avalancheAt ?? 0),
+      }
+      save(RESORT_KEY, next)
+      if (live) setResort(next)
+    }
+    const stop = whileOpen(update, 5 * MINUTE)
+    return () => {
+      live = false
+      stop()
+    }
+  }, [id, folder, lat, lon])
+  return resort
 }
