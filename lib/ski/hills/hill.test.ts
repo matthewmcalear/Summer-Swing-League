@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Trip } from '../model'
+import type { ResortReport } from '../resort'
 import type { DayWeather } from '../weather'
 import { FERNIE } from './fernie'
 import { atFirstChair, dayKind } from './guide'
@@ -64,17 +65,25 @@ describe('the Fernie guide', () => {
 
 describe('dayKind', () => {
   const day = (over: Partial<DayWeather>): DayWeather => ({ date: '2030-01-10', code: 3, max: -5, min: -12, snow: 0, rain: 0, gust: 20, freezing: 500, ...over })
+  const model = (d: DayWeather) => dayKind(d, atFirstChair(d.date, d, null, null, String))
   it('goes by what’s on the ground at the first chair', () => {
-    expect(dayKind(day({ snow: 9, early: 8 }))).toBe('powder')
-    expect(dayKind(day({ snow: 2, early: 9 }))).toBe('powder') // most of it fell the evening before
-    expect(dayKind(day({ snow: 9, early: 1 }))).toBe('snowing')
-    expect(dayKind(day({ code: 1, early: 1, snow: 1 }))).toBe('clear')
-    expect(dayKind(day({}))).toBe('plain')
-    expect(dayKind(undefined)).toBe('plain')
+    expect(model(day({ snow: 9, early: 8 }))).toBe('powder')
+    expect(model(day({ snow: 2, early: 9 }))).toBe('powder') // most of it fell the evening before
+    expect(model(day({ snow: 9, early: 1 }))).toBe('snowing')
+    expect(model(day({ code: 1, early: 1, snow: 1 }))).toBe('clear')
+    expect(model(day({}))).toBe('plain')
+    expect(model(day({ snow: 7 }))).toBe('powder') // saved before the page split the days
+    expect(dayKind(undefined, null)).toBe('plain')
   })
-  it('uses the day’s total when an older forecast doesn’t split it', () => {
-    expect(atFirstChair(day({ snow: 7 }))).toBe(7)
-    expect(dayKind(day({ snow: 7 }))).toBe('powder')
+  it('trusts the resort’s count over its forecaster, and both over the model', () => {
+    const d = day({ snow: 2, early: 2 })
+    const outlook = { issued: '2030-01-09', mornings: { '2030-01-10': { lo: 8, hi: 15 } } }
+    const report = { overnight: 3, snowAt: 1 } as ResortReport
+    expect(atFirstChair(d.date, d, outlook, null, () => '')).toEqual({ lo: 8, hi: 15, from: 'resort' })
+    expect(dayKind(d, { lo: 8, hi: 15, from: 'resort' })).toBe('powder')
+    expect(atFirstChair(d.date, d, outlook, report, () => '2030-01-09')?.from).toBe('resort') // yesterday's count
+    expect(atFirstChair(d.date, d, outlook, report, () => '2030-01-10')).toEqual({ lo: 3, hi: 3, from: 'measured' })
+    expect(atFirstChair(d.date, undefined, null, null, () => '')).toBeNull()
   })
 })
 

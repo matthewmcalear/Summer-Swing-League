@@ -1,5 +1,6 @@
-import type { DayWeather } from '../weather'
-import { sky } from '../weather'
+import type { ResortReport } from '../resort'
+import { sky, type DayWeather } from '../weather'
+import type { Outlook } from './outlook'
 import type { HillData, Level } from './hill'
 
 // What to ski at a mountain, and with whom. Each mountain has its own file (fernie.ts).
@@ -65,15 +66,32 @@ export interface Guide {
 const POWDER = 5
 const SNOWING = 4
 
-/** New snow waiting at the first chair; the whole day's, from forecasts saved before the page knew the difference. */
-export const atFirstChair = (d: DayWeather) => d.early ?? d.snow
+/** New snow waiting at the first chair, cm, and who says so. */
+export interface FirstChair {
+  lo: number
+  hi: number
+  from: 'measured' | 'resort' | 'model' | 'day'
+}
+
+/**
+ * The resort's own count once it has one for the morning, then its forecaster's guess,
+ * then the weather model's. Forecasts saved before the page split the days only have a
+ * whole day's snow.
+ */
+export function atFirstChair(date: string, d: DayWeather | undefined, outlook: Outlook | null, report: ResortReport | null, dayOf: (at: number) => string): FirstChair | null {
+  if (report?.snowAt && report.overnight !== null && dayOf(report.snowAt) === date) return { lo: report.overnight, hi: report.overnight, from: 'measured' }
+  const night = outlook?.mornings[date]
+  if (night) return { ...night, from: 'resort' }
+  if (!d) return null
+  return d.early == null ? { lo: d.snow, hi: d.snow, from: 'day' } : { lo: d.early, hi: d.early, from: 'model' }
+}
 
 /** Snow while the lifts run: what's left of the day's after the morning's share. */
 const later = (d: DayWeather) => (d.early == null ? 0 : Math.max(0, d.snow - d.early))
 
-export function dayKind(d: DayWeather | undefined): DayKind {
+export function dayKind(d: DayWeather | undefined, first: FirstChair | null): DayKind {
+  if (first && Math.round((first.lo + first.hi) / 2) >= POWDER) return 'powder'
   if (!d) return 'plain'
-  if (Math.round(atFirstChair(d)) >= POWDER) return 'powder'
   if (later(d) >= SNOWING) return 'snowing'
   const { icon } = sky(d.code)
   return icon === 'sun' || icon === 'part' ? 'clear' : 'plain'

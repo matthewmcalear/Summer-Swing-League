@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic'
 import { useMemo, useRef, useState } from 'react'
 import { ChevronDown, ExternalLink, Phone, TriangleAlert } from 'lucide-react'
 import type { Weather } from '@/lib/ski/conditions'
-import { atFirstChair, dayKind, type Area, type Group, type Guide } from '@/lib/ski/hills/guide'
+import { atFirstChair, dayKind, type Area, type FirstChair, type Group, type Guide } from '@/lib/ski/hills/guide'
 import { hillDays, type HillPlace } from '@/lib/ski/hills'
 import { FERNIE } from '@/lib/ski/hills/fernie'
 import { steepness, type Level } from '@/lib/ski/hills/hill'
@@ -33,12 +33,14 @@ const GROUPS: { id: Group; label: string; says: string }[] = [
   { id: 'with', label: 'With someone', says: 'The next step up: easier trees and easier blacks. Keep each other in sight.' },
   { id: 'not', label: 'Not alone', says: 'Steep, hidden or full of trees. Only with someone who knows the way.' },
 ]
+const FROM: Record<FirstChair['from'], string> = { measured: 'fell overnight', resort: 'new by first chair', model: 'new by first chair', day: 'new that day' }
 const LEVELS: Record<Level, string> = { green: 'green', blue: 'blue', black: 'black', double: 'double black' }
 
+const localDay = (at: number) => new Date(at).toLocaleDateString('en-CA')
 const hoursOld = (at: number | null, now: number) => (at ? (now - at) / 3_600_000 : Infinity)
 const timeOf = (at: number, today: string) => {
   const d = new Date(at)
-  const same = d.toLocaleDateString('en-CA') === today
+  const same = localDay(at) === today
   return d.toLocaleString('en-US', { ...(!same && { weekday: 'short' as const }), hour: 'numeric', minute: '2-digit' })
 }
 
@@ -64,7 +66,8 @@ export default function HillTab({ trip, hill, spot, weather, today }: { trip: Tr
   const dates = ahead.length > 0 ? ahead : [0, 1, 2].map((n) => addDays(today, n))
   const day = date && dates.includes(date) ? date : dates[0]
   const forecast = days?.find((d) => d.date === day)
-  const plan = guide.days[dayKind(forecast)]
+  const firstChair = (d: string) => atFirstChair(d, days?.find((x) => x.date === d), resort?.outlook ?? null, report, localDay)
+  const plan = guide.days[dayKind(forecast, firstChair(day))]
   const isFirst = day === (here[0] ?? dates[0])
   const steps = plan.steps.filter((s) => !(s.first && !isFirst) && !(s.later && isFirst))
 
@@ -84,12 +87,12 @@ export default function HillTab({ trip, hill, spot, weather, today }: { trip: Tr
       <section className="sk-plan-card">
         <div className="sk-dates-row" role="group" aria-label="Day">
           {dates.map((d) => {
-            const f = days?.find((x) => x.date === d)
+            const f = firstChair(d)
             return (
               <button key={d} aria-pressed={d === day} onClick={() => setDate(d)}>
                 <small>{d === today ? 'Today' : weekday(d)} {fmt(d, { day: 'numeric' })}</small>
-                <b>{f ? <>{cm(atFirstChair(f))}<i> cm</i></> : '–'}</b>
-                <span>{f?.early == null ? 'new that day' : 'new by first chair'}</span>
+                <b>{f ? <>{f.hi > f.lo ? `${f.lo}–${f.hi}` : cm(f.lo)}<i> cm</i></> : '–'}</b>
+                <span>{f ? FROM[f.from] : 'no forecast yet'}</span>
               </button>
             )
           })}

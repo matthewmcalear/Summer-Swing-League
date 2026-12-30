@@ -5,6 +5,7 @@ import { NO_SEASON, mergeSeason, mergeWeather, uniqueSpots, type Conditions, typ
 import { applyAction, type Action, type SkiData, type Spot, type Trip } from '@/lib/ski/model'
 import { fetchPast, fetchRuns, fetchSoFar, winterNow } from '@/lib/ski/season'
 import { fetchForecasts, fetchTypical, spotKey, type Typical } from '@/lib/ski/weather'
+import type { Outlook } from '@/lib/ski/hills/outlook'
 import { fetchAvalanche, fetchReport, type ResortReport } from '@/lib/ski/resort'
 import type { StationReading } from '@/lib/snow/stations'
 
@@ -340,6 +341,14 @@ export interface Resort {
   /** Avalanche Canada's rating outside the resort, and when it was read. */
   avalanche: string | null
   avalancheAt: number
+  /** Snow the resort's own forecaster expects overnight. */
+  outlook: Outlook | null
+}
+
+async function fetchOutlook(): Promise<Outlook | null> {
+  const res = await fetch('/api/ski/outlook', { cache: 'no-store', signal: AbortSignal.timeout(15_000) })
+  if (!res.ok) throw new Error(`Mountain forecast: HTTP ${res.status}`)
+  return ((await res.json()) as { outlook: Outlook | null }).outlook
 }
 
 /** What a resort says is open right now, asked for every few minutes while the page is showing. */
@@ -355,8 +364,8 @@ export function useResort(id: string, folder: string, lat: number, lon: number):
       const have = kept()
       if (have && live) setResort(have)
       if (have && Date.now() - have.at < 5 * MINUTE) return
-      const [report, avalanche] = await Promise.allSettled([fetchReport(folder), fetchAvalanche(lat, lon)])
-      if (report.status === 'rejected' && avalanche.status === 'rejected') return // no signal: the last report stays
+      const [report, avalanche, outlook] = await Promise.allSettled([fetchReport(folder), fetchAvalanche(lat, lon), fetchOutlook()])
+      if ([report, avalanche, outlook].every((r) => r.status === 'rejected')) return // no signal: the last report stays
       const rated = avalanche.status === 'fulfilled'
       const next: Resort = {
         id,
@@ -364,6 +373,7 @@ export function useResort(id: string, folder: string, lat: number, lon: number):
         report: report.status === 'fulfilled' ? report.value : (have?.report ?? null),
         avalanche: rated ? avalanche.value : (have?.avalanche ?? null),
         avalancheAt: rated ? Date.now() : (have?.avalancheAt ?? 0),
+        outlook: (outlook.status === 'fulfilled' && outlook.value) || (have?.outlook ?? null),
       }
       save(RESORT_KEY, next)
       if (live) setResort(next)

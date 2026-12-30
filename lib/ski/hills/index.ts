@@ -11,6 +11,9 @@ export interface HillPlace {
 
 const HILLS: HillPlace[] = [{ id: 'fernie', name: 'Fernie', lat: 49.462, lon: -115.087 }]
 
+/** A few lines a day from the resort's forecaster (outlook.ts). */
+export const FERNIE_FORECAST = 'https://skifernie.com/conditions/alpine-weather/'
+
 const CLOSE_KM = 12
 
 /** The mountain with a guide on this trip, and the trip's forecast place there. */

@@ -1,5 +1,6 @@
 import type { Guide } from './guide'
 import type { HillData } from './hill'
+import { FERNIE_FORECAST } from './index'
 import data from './fernie.json'
 
 // Fernie Alpine Resort. Ratings are the resort's; steepness is measured from LiDAR.
@@ -246,7 +247,7 @@ export const FERNIE: Guide = {
   ],
   links: [
     { label: 'Groomed today (PDF)', url: `${SITE}/pdf-view/?template=groomreport` },
-    { label: 'Mountain forecast', url: `${SITE}/conditions/alpine-weather/` },
+    { label: 'Mountain forecast', url: FERNIE_FORECAST },
     { label: 'What’s open', url: `${SITE}/conditions/bowl-status/` },
     { label: 'Official trail map', url: `${SITE}/wp-content/uploads/2026/12/2026-FAR-Trail-map-scaled.jpg` },
     { label: 'Free mountain tour', url: `${SITE}/discover-fernie/complimentary-mountain-tours/` },
