@@ -70,6 +70,8 @@ export interface DepthView extends ViewBase {
   snow: NewSnow
   line: Line
   map: Cell[]
+  /** When the map was made, if that was an earlier run. */
+  mapAt?: string
 }
 export type TripView = SnowpackView | DepthView
 
@@ -200,7 +202,7 @@ export interface Memory {
   write(key: string, value: Record<string, number>): Promise<void>
 }
 
-async function buildDepth(trip: DepthTrip, now: Date, saved: Saved[], memory: Memory): Promise<{ view: DepthView; save: Saved }> {
+async function buildDepth(trip: DepthTrip, now: Date, saved: Saved[], memory: Memory, before: DepthView | null): Promise<{ view: DepthView; save: Saved }> {
   const { date, gone } = localNow(now, trip.timezone)
   const today = dayIndex(date)
   const winter = winterOf(date)
@@ -213,7 +215,7 @@ async function buildDepth(trip: DepthTrip, now: Date, saved: Saved[], memory: Me
     // The last days again too: the newest saved day was only partly over.
     fetchDepth(trip.station.code, addDays(lastKnown, -2), addDays(date, 1)),
     fetchForecasts([trip.town, trip.station], date, trip.timezone, true),
-    fetchForecasts(gridPoints(), date, trip.timezone, false),
+    before ? null : fetchForecasts(gridPoints(), date, trip.timezone, false),
   ])
   const daily = { ...known, ...fresh.daily }
   await memory.write(key, daily)
@@ -251,10 +253,13 @@ async function buildDepth(trip: DepthTrip, now: Date, saved: Saved[], memory: Me
       tripPercent: round((during.mid / usual) * 100, 0),
       snow: newSnow(trip, town, date, trip.factor),
       line,
-      map: grid.map((g, k) => {
-        const c = mapCell(g.members, gridNormal[k], today, dayIndex(trip.end), trip.factor)
-        return { soon: round(c.soon), total: round(c.total), normal: c.normal === null ? null : round(c.normal, 0) }
-      }),
+      ...(before && { mapAt: before.mapAt ?? before.madeAt }),
+      map:
+        before?.map ??
+        grid!.map((g, k) => {
+          const c = mapCell(g.members, gridNormal[k], today, dayIndex(trip.end), trip.factor)
+          return { soon: round(c.soon), total: round(c.total), normal: c.normal === null ? null : round(c.normal, 0) }
+        }),
       scores: scoreRuns(saved, trip.station.id, trip.name, 'cm', measured, today),
     },
     save: { trip: trip.id, made: date, places: { [trip.station.id]: { base: fresh.latest.value, ahead: projection.slice(0, 15).map((p) => roundRange(p)) } } },
@@ -263,11 +268,14 @@ async function buildDepth(trip: DepthTrip, now: Date, saved: Saved[], memory: Me
 
 export type Built = { view: TripView; save: Saved }
 
-/** Builds one trip. Once its chart is over there's nothing left to forecast. */
-export async function buildTrip(trip: SnowTrip, now: Date, saved: Saved[], memory: Memory): Promise<Built | null> {
+/**
+ * Builds one trip. Once its chart is over there's nothing left to forecast.
+ * With `before`, its map is kept: that's most of what a run asks the forecast service for.
+ */
+export async function buildTrip(trip: SnowTrip, now: Date, saved: Saved[], memory: Memory, before: TripView | null = null): Promise<Built | null> {
   const { date } = localNow(now, trip.timezone)
   if (date > trip.end || dayIndex(date) < 0 || dayIndex(date) >= SEASON_DAYS) return null
-  return trip.kind === 'snowpack' ? buildSnowpack(trip, now, saved) : buildDepth(trip, now, saved, memory)
+  return trip.kind === 'snowpack' ? buildSnowpack(trip, now, saved) : buildDepth(trip, now, saved, memory, before?.kind === 'depth' ? before : null)
 }
 
 export { GRID, indexDate, trips }
