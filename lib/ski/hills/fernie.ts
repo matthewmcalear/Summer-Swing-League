@@ -247,6 +247,7 @@ export const FERNIE: Guide = {
     { title: 'Tell someone', text: 'Say which chair you’re on, and set a time to check in.' },
   ],
   links: [
+    { label: 'Snow stake camera', url: 'https://secure.skircr.com/cams/fecam6/image.jpg' },
     { label: 'Groomed today (PDF)', url: `${SITE}/pdf-view/?template=groomreport` },
     { label: 'Mountain forecast', url: FERNIE_FORECAST },
     { label: 'What’s open', url: `${SITE}/conditions/bowl-status/` },

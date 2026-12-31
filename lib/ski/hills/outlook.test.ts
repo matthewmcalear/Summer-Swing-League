@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readOutlook } from './outlook'
+import { keepMorning, readOutlook } from './outlook'
 
 // Made up, in the layout the resort's page uses. January 9, 2030 is a Wednesday.
 const page = (body: string, issued = 'Wednesday January 9, 2030 11:15 MDT') =>
@@ -21,5 +21,21 @@ describe('readOutlook', () => {
     expect(readOutlook(html, '2029-12-01')).toBeNull()
     expect(readOutlook('<p>Closed for the season</p>', '2030-01-09')).toBeNull()
     expect(readOutlook(page('', 'Wednesday Smarch 9, 2030'), '2030-01-09')).toBeNull()
+  })
+})
+
+describe('keepMorning', () => {
+  const night = (lo: number, hi: number) => ({ lo, hi })
+  const evening = { issued: '2030-01-09', mornings: { '2030-01-10': night(8, 15), '2030-01-11': night(5, 9) } }
+  it('keeps the night that’s ending when the morning’s forecast comes out', () => {
+    expect(keepMorning(evening, { issued: '2030-01-10', mornings: { '2030-01-11': night(1, 2) } })?.mornings).toEqual({ '2030-01-10': night(8, 15), '2030-01-11': night(1, 2) })
+  })
+  it('lets a newer forecast drop a night that’s still ahead', () => {
+    expect(keepMorning(evening, { issued: '2030-01-10', mornings: {} })?.mornings).toEqual({ '2030-01-10': night(8, 15) })
+    expect(keepMorning(evening, { issued: '2030-01-09', mornings: {} })?.mornings).toEqual({})
+  })
+  it('stays as it was when nothing new could be read', () => {
+    expect(keepMorning(evening, null)).toBe(evening)
+    expect(keepMorning(null, evening)).toBe(evening)
   })
 })

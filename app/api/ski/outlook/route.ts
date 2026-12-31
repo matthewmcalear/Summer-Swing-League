@@ -1,6 +1,6 @@
 import { connection, NextResponse } from 'next/server'
 import { FERNIE_FORECAST } from '@/lib/ski/hills'
-import { readOutlook, type Outlook } from '@/lib/ski/hills/outlook'
+import { keepMorning, readOutlook, type Outlook } from '@/lib/ski/hills/outlook'
 import { localNow } from '@/lib/snow/season'
 
 // GET /api/ski/outlook → { outlook }: how much snow Fernie's own forecaster expects
@@ -19,7 +19,7 @@ export async function GET() {
     try {
       const res = await fetch(FERNIE_FORECAST, { cache: 'no-store', signal: AbortSignal.timeout(10_000) })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      kept.outlook = readOutlook(await res.text(), localNow(new Date(now), 'America/Edmonton').date)
+      kept.outlook = keepMorning(kept.outlook, readOutlook(await res.text(), localNow(new Date(now), 'America/Edmonton').date))
     } catch (err) {
       console.error('[ski] could not read the mountain forecast:', err)
     }

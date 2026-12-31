@@ -5,7 +5,7 @@ import { NO_SEASON, mergeSeason, mergeWeather, uniqueSpots, type Conditions, typ
 import { applyAction, type Action, type SkiData, type Spot, type Trip } from '@/lib/ski/model'
 import { fetchPast, fetchRuns, fetchSoFar, winterNow } from '@/lib/ski/season'
 import { fetchForecasts, fetchTypical, spotKey, type Typical } from '@/lib/ski/weather'
-import type { Outlook } from '@/lib/ski/hills/outlook'
+import { keepMorning, type Outlook } from '@/lib/ski/hills/outlook'
 import { fetchAvalanche, fetchReport, type ResortReport } from '@/lib/ski/resort'
 import type { StationReading } from '@/lib/snow/stations'
 
@@ -388,7 +388,7 @@ export function useResort(id: string, folder: string, lat: number, lon: number):
         report: report.status === 'fulfilled' ? report.value : (have?.report ?? null),
         avalanche: rated ? avalanche.value : (have?.avalanche ?? null),
         avalancheAt: rated ? Date.now() : (have?.avalancheAt ?? 0),
-        outlook: (outlook.status === 'fulfilled' && outlook.value) || (have?.outlook ?? null),
+        outlook: keepMorning(have?.outlook ?? null, outlook.status === 'fulfilled' ? outlook.value : null),
       }
       save(RESORT_KEY, next)
       if (live) setResort(next)

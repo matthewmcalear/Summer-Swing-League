@@ -59,3 +59,13 @@ export function readOutlook(html: string, today: string): Outlook | null {
   })
   return { issued, mornings }
 }
+
+/**
+ * A new forecast doesn't mention the night that's ending, so the last word on that one
+ * is kept: it's what the mountain woke up to. Later nights go by the new forecast alone.
+ */
+export function keepMorning(before: Outlook | null, next: Outlook | null): Outlook | null {
+  if (!next) return before
+  const night = before?.mornings[next.issued]
+  return night ? { ...next, mornings: { [next.issued]: night, ...next.mornings } } : next
+}
